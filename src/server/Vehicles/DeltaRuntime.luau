@@ -8,7 +8,6 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local EngineModel = require(ReplicatedStorage.Shared.Simulation.EngineModel)
-local ClutchModel = require(ReplicatedStorage.Shared.Simulation.ClutchModel)
 local Units = require(ReplicatedStorage.Shared.Simulation.Units)
 
 local DeltaRuntime = {}
@@ -38,32 +37,28 @@ local engineSpecification = {
 
 local engine = EngineModel.new(engineSpecification)
 
-local clutchSpecification = {
-	frictionCoefficient = 0.3,
-	clampForceN = 100,
-	meanFrictionRadiusM = 0.045,
-	frictionInterfaces = 3,
+-- Arcade drivetrain. Speeds are studs/s (about 1 km/h each).
+local gears = {
+	[1] = { ratio = 22, acceleration = 14 }, -- tops out near 29 km/h
+	[2] = { ratio = 13, acceleration = 10 }, -- tops out near 49 km/h
 }
-
-local gearRatios = {
-	[1] = 15,
-	[2] = 10,
-}
+local launchRPM = 2800
+local brakeDeceleration = 22
+local engineBrakeDeceleration = 3
+local rollingDrag = 0.6
+local airDrag = 0.05
+local reverseSpeedLimit = 5
+local maxSteerDegrees = 28
+local steerResponse = 4 -- how fast the handlebars move, in full locks per second
+local maxYawRate = 1.7 -- radians per second at low speed
 
 local mopedScale = 1.4
 local wheelRadiusStuds = 0.775 * mopedScale
-local metersPerStud = 0.28
-local kilometersPerHourPerStudPerSecond = metersPerStud * 3.6
-local wheelRadiusMeters = wheelRadiusStuds * metersPerStud
-local clutchSynchronizationSeconds = 0.12
-local reverseSpeedLimitStudsPerSecond = 5
-local fixedSeatVisuals = {
-	Seat = true,
-	SeatPan = true,
-}
+local kilometersPerHourPerStudPerSecond = 0.28 * 3.6
+local wheelBaseStuds = 3.5 * mopedScale
 
-local function scaledFrame(frame: CFrame): CFrame
-	return CFrame.new(frame.Position * mopedScale) * frame.Rotation
+local function approach(value: number, target: number, step: number): number
+	return if value < target then math.min(value + step, target) else math.max(value - step, target)
 end
 
 local function readAxis(value: any): number
@@ -114,8 +109,7 @@ local function makeLocalPart(
 	material: Enum.Material,
 	shape: Enum.PartType?
 ): BasePart
-	local position = if fixedSeatVisuals[name] then offset.Position else offset.Position * mopedScale
-	local scaledOffset = CFrame.new(position) * offset.Rotation
+	local scaledOffset = CFrame.new(offset.Position * mopedScale) * offset.Rotation
 	local part = makePart(
 		model,
 		name,
@@ -162,38 +156,14 @@ local function makeBeam(
 	)
 end
 
-local function makeSpring(
-	model: Model,
-	name: string,
-	part0: BasePart,
-	part1: BasePart,
-	frame0: CFrame,
-	frame1: CFrame,
-	stiffness: number,
-	damping: number,
-	freeLength: number,
-	radius: number
-): SpringConstraint
-	local attachment0 = Instance.new("Attachment")
-	attachment0.CFrame = frame0
-	attachment0.Parent = part0
-	local attachment1 = Instance.new("Attachment")
-	attachment1.CFrame = frame1
-	attachment1.Parent = part1
-	local spring = Instance.new("SpringConstraint")
-	spring.Name = name
-	spring.Attachment0 = attachment0
-	spring.Attachment1 = attachment1
-	spring.Stiffness = stiffness
-	spring.Damping = damping
-	spring.FreeLength = freeLength
-	spring.Visible = true
-	spring.Coils = 6
-	spring.Radius = radius
-	spring.Thickness = 0.03
-	spring.Color = BrickColor.new(Color3.fromRGB(155, 158, 158))
-	spring.Parent = model
-	return spring
+local function makeJoint(name: string, part0: BasePart, part1: BasePart): Motor6D
+	local joint = Instance.new("Motor6D")
+	joint.Name = name
+	joint.Part0 = part0
+	joint.Part1 = part1
+	joint.C0 = part0.CFrame:ToObjectSpace(part1.CFrame)
+	joint.Parent = part0
+	return joint
 end
 
 local function createMoped(spawnCFrame: CFrame): Model
@@ -215,7 +185,8 @@ local function createMoped(spawnCFrame: CFrame): Model
 	root.Anchored = false
 	root.CanCollide = false
 	root.Transparency = 1
-	root.CustomPhysicalProperties = PhysicalProperties.new(1.1, 0.8, 0.05, 1, 1)
+	root.CustomPhysicalProperties = PhysicalProperties.new(1.1, 0, 0, 100, 1)
+	root.RootPriority = 127
 	root.Parent = model
 	model.PrimaryPart = root
 
@@ -240,7 +211,7 @@ local function createMoped(spawnCFrame: CFrame): Model
 	)
 	collider.Transparency = 1
 	collider.CanCollide = true
-	collider.CustomPhysicalProperties = PhysicalProperties.new(1, 0.65, 0.02, 1, 1)
+	collider.CustomPhysicalProperties = PhysicalProperties.new(1, 0, 0, 100, 1)
 
 	local steeringOffset = Vector3.new(0, 1.55, 1.1)
 	local steeringHead = makePart(
@@ -253,25 +224,7 @@ local function createMoped(spawnCFrame: CFrame): Model
 		Enum.PartType.Ball
 	)
 	steeringHead.Transparency = 1
-	local steeringRootAttachment = Instance.new("Attachment")
-	steeringRootAttachment.CFrame =
-		CFrame.new(steeringOffset * mopedScale) * CFrame.Angles(0, 0, math.pi / 2)
-	steeringRootAttachment.Parent = root
-	local steeringHeadAttachment = Instance.new("Attachment")
-	steeringHeadAttachment.CFrame = CFrame.Angles(0, 0, math.pi / 2)
-	steeringHeadAttachment.Parent = steeringHead
-	local steeringHinge = Instance.new("HingeConstraint")
-	steeringHinge.Name = "SteeringHinge"
-	steeringHinge.Attachment0 = steeringRootAttachment
-	steeringHinge.Attachment1 = steeringHeadAttachment
-	steeringHinge.LimitsEnabled = true
-	steeringHinge.LowerAngle = -30
-	steeringHinge.UpperAngle = 30
-	steeringHinge.ActuatorType = Enum.ActuatorType.Servo
-	steeringHinge.AngularSpeed = 5
-	steeringHinge.ServoMaxTorque = 5000
-	steeringHinge.TargetAngle = 0
-	steeringHinge.Parent = root
+	makeJoint("SteeringJoint", root, steeringHead)
 
 	local forkLowerOffset = Vector3.new(0, 0.75, 1.45)
 	local forkLower = makePart(
@@ -284,45 +237,7 @@ local function createMoped(spawnCFrame: CFrame): Model
 		Enum.PartType.Ball
 	)
 	forkLower.Transparency = 1
-	local forkAxis = Vector3.new(0, -0.94, 0.34).Unit
-	local forkSide = Vector3.xAxis
-	local forkAxisFrame = CFrame.fromMatrix(
-		Vector3.zero,
-		forkAxis,
-		forkSide,
-		forkAxis:Cross(forkSide)
-	)
-	local forkAnchor0 = Vector3.new(0, -0.25, 0.09)
-	local forkAnchor1Root = steeringOffset + forkAnchor0 + forkAxis * 0.08
-	local forkAnchor1 = forkAnchor1Root - forkLowerOffset
-	local forkSliderAttachment0 = Instance.new("Attachment")
-	forkSliderAttachment0.CFrame = CFrame.new(forkAnchor0 * mopedScale) * forkAxisFrame
-	forkSliderAttachment0.Parent = steeringHead
-	local forkSliderAttachment1 = Instance.new("Attachment")
-	forkSliderAttachment1.CFrame = CFrame.new(forkAnchor1 * mopedScale) * forkAxisFrame
-	forkSliderAttachment1.Parent = forkLower
-	local frontSuspension = Instance.new("PrismaticConstraint")
-	frontSuspension.Name = "FrontSuspensionSlider"
-	frontSuspension.Attachment0 = forkSliderAttachment0
-	frontSuspension.Attachment1 = forkSliderAttachment1
-	frontSuspension.LimitsEnabled = true
-	frontSuspension.LowerLimit = -0.6 * mopedScale
-	frontSuspension.UpperLimit = 0.12 * mopedScale
-	frontSuspension.Parent = root
-	for _, side in ipairs({-1, 1}) do
-		makeSpring(
-			model,
-			"FrontForkSpring",
-			steeringHead,
-			forkLower,
-			scaledFrame(CFrame.new(forkAnchor0 + Vector3.new(side * 0.14, 0, 0)) * forkAxisFrame),
-			scaledFrame(CFrame.new(forkAnchor1 + Vector3.new(side * 0.14, 0, 0)) * forkAxisFrame),
-			220,
-			24,
-			0.7 * mopedScale,
-			0.06 * mopedScale
-		)
-	end
+	weldTo(steeringHead, forkLower)
 
 	local swingarmOffset = Vector3.new(0, 0.42, -0.5)
 	local swingarm = makePart(
@@ -335,32 +250,9 @@ local function createMoped(spawnCFrame: CFrame): Model
 		Enum.PartType.Ball
 	)
 	swingarm.Transparency = 1
-	local swingRootAttachment = Instance.new("Attachment")
-	swingRootAttachment.Position = swingarmOffset * mopedScale
-	swingRootAttachment.Parent = root
-	local swingarmAttachment = Instance.new("Attachment")
-	swingarmAttachment.Parent = swingarm
-	local swingarmHinge = Instance.new("HingeConstraint")
-	swingarmHinge.Name = "RearSuspensionPivot"
-	swingarmHinge.Attachment0 = swingRootAttachment
-	swingarmHinge.Attachment1 = swingarmAttachment
-	swingarmHinge.LimitsEnabled = true
-	swingarmHinge.LowerAngle = -20
-	swingarmHinge.UpperAngle = 24
-	swingarmHinge.Parent = root
+	weldTo(root, swingarm)
 	for _, side in ipairs({-1, 1}) do
-		makeSpring(
-			model,
-			"RearShock",
-			root,
-			swingarm,
-			scaledFrame(CFrame.new(side * 0.25, 1.35, -1.0)),
-			scaledFrame(CFrame.new(side * 0.25, 0.7, -1.0)),
-			180,
-			26,
-			0.55 * mopedScale,
-			0.085 * mopedScale
-		)
+		makeBeam(model, root, "RearShock", Vector3.new(side * 0.25, 1.35, -1.0), Vector3.new(side * 0.25, -0.07, -1.35), 0.055, chrome, Enum.Material.Metal)
 	end
 
 	local function addWheel(
@@ -379,19 +271,9 @@ local function createMoped(spawnCFrame: CFrame): Model
 			Enum.Material.Rubber,
 			Enum.PartType.Cylinder
 		)
-		wheel.CustomPhysicalProperties = PhysicalProperties.new(1, 0.85, 0.02, 1, 1)
-		local axleAttachment = Instance.new("Attachment")
-		axleAttachment.Name = if isRear then "RearAxle" else "FrontAxle"
-		axleAttachment.Position = axleOffset * mopedScale
-		axleAttachment.Parent = parent
-		local wheelAttachment = Instance.new("Attachment")
-		wheelAttachment.Name = "WheelAxle"
-		wheelAttachment.Parent = wheel
-		local hinge = Instance.new("HingeConstraint")
-		hinge.Name = if isRear then "RearWheelHinge" else "FrontWheelHinge"
-		hinge.Attachment0 = axleAttachment
-		hinge.Attachment1 = wheelAttachment
-		hinge.Parent = parent
+		-- Frictionless: the script sets the velocity, so tyres must not fight it.
+		wheel.CustomPhysicalProperties = PhysicalProperties.new(1, 0, 0, 100, 1)
+		makeJoint(if isRear then "RearWheelJoint" else "FrontWheelJoint", parent, wheel)
 		local noCollideRoot = Instance.new("NoCollisionConstraint")
 		noCollideRoot.Part0 = root
 		noCollideRoot.Part1 = wheel
@@ -816,7 +698,7 @@ local function createMoped(spawnCFrame: CFrame): Model
 	local seat = Instance.new("VehicleSeat")
 	seat.Name = "RiderSeat"
 	seat.Size = Vector3.new(0.8, 0.3, 0.8)
-	seat.CFrame = spawnCFrame * CFrame.new(0, 1.55, -0.75) * CFrame.Angles(0, math.pi, 0)
+	seat.CFrame = spawnCFrame * CFrame.new(0, 1.9, -1.15) * CFrame.Angles(0, math.pi, 0)
 	seat.Transparency = 1
 	seat.CanCollide = false
 	seat.CanTouch = false
@@ -836,16 +718,6 @@ local function createMoped(spawnCFrame: CFrame): Model
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = root
 
-	local forceAttachment = Instance.new("Attachment")
-	forceAttachment.Name = "DriveAttachment"
-	forceAttachment.Parent = root
-	local force = Instance.new("VectorForce")
-	force.Name = "DriveForce"
-	force.Attachment0 = forceAttachment
-	force.RelativeTo = Enum.ActuatorRelativeTo.World
-	force.ApplyAtCenterOfMass = true
-	force.Force = Vector3.zero
-	force.Parent = root
 	local alignAttachment = Instance.new("Attachment")
 	alignAttachment.Name = "BalanceAttachment"
 	alignAttachment.Parent = root
@@ -853,8 +725,7 @@ local function createMoped(spawnCFrame: CFrame): Model
 	balance.Name = "UprightBalance"
 	balance.Attachment0 = alignAttachment
 	balance.Mode = Enum.OrientationAlignmentMode.OneAttachment
-	balance.MaxTorque = 35000
-	balance.Responsiveness = 16
+	balance.RigidityEnabled = true
 	balance.CFrame = spawnCFrame.Rotation
 	balance.Parent = root
 
@@ -871,16 +742,14 @@ local function createMoped(spawnCFrame: CFrame): Model
 	seat:GetPropertyChangedSignal("Occupant"):Connect(function()
 		local occupant = seat.Occupant
 		prompt.Enabled = occupant == nil
-		root:SetNetworkOwner(
-			if occupant
-				then Players:GetPlayerFromCharacter(occupant.Parent)
-				else nil
-		)
+		-- The server drives the bike, so it must also simulate it.
+		if root:CanSetNetworkOwnership() then
+			root:SetNetworkOwner(nil)
+		end
 		if not occupant then
 			model:SetAttribute("EngineRunning", false)
 			model:SetAttribute("EngineRPM", 0)
 			model:SetAttribute("Gear", 0)
-			force.Force = Vector3.zero
 		end
 	end)
 
@@ -898,9 +767,15 @@ function DeltaRuntime.start(spawnCFrame: CFrame?)
 	local vehicle = createMoped(spawnCFrame or CFrame.new(-20, 1, 110))
 	local seat = vehicle:FindFirstChild("RiderSeat") :: VehicleSeat
 	local root = vehicle.PrimaryPart :: BasePart
-	local force = root:FindFirstChild("DriveForce") :: VectorForce
 	local balance = root:FindFirstChild("UprightBalance") :: AlignOrientation
-	local steering = root:FindFirstChild("SteeringHinge") :: HingeConstraint
+	local steeringJoint = root:FindFirstChild("SteeringJoint") :: Motor6D
+	local frontWheelJoint = vehicle:FindFirstChild("FrontWheelJoint", true) :: Motor6D
+	local rearWheelJoint = vehicle:FindFirstChild("RearWheelJoint", true) :: Motor6D
+	local steeringBase = steeringJoint.C0
+	local frontWheelBase = frontWheelJoint.C0
+	local rearWheelBase = rearWheelJoint.C0
+	local steerPosition = 0
+	local wheelAngle = 0
 	local headlight = vehicle:FindFirstChild("Headlight", true) :: SpotLight
 	local brakeLight = vehicle:FindFirstChild("BrakeLight", true) :: PointLight
 	local state: EngineModel.State = { rpm = 0, running = false }
@@ -909,7 +784,11 @@ function DeltaRuntime.start(spawnCFrame: CFrame?)
 	local ignitionEnabled = false
 	local lastCommand: { [Player]: number } = {}
 	local lastInputAt = 0
-	local targetYaw = root.Orientation.Y
+	local _, targetYaw, _ = root.CFrame:ToOrientation()
+	local pitch = 0
+	local groundParams = RaycastParams.new()
+	groundParams.FilterType = Enum.RaycastFilterType.Exclude
+	groundParams.RespectCanCollide = true
 
 	Players.PlayerRemoving:Connect(function(player)
 		lastCommand[player] = nil
@@ -955,7 +834,7 @@ function DeltaRuntime.start(spawnCFrame: CFrame?)
 			local direction = tonumber(value.direction)
 			if (direction ~= -1 and direction ~= 1) or value.clutch ~= true then return end
 			input.clutch = true
-			gear = math.clamp(gear + direction, 0, 2)
+			gear = math.clamp(gear + direction, 0, #gears)
 			vehicle:SetAttribute("Gear", gear)
 		elseif action == "dismount" then
 			local humanoid = seat.Occupant
@@ -975,142 +854,111 @@ function DeltaRuntime.start(spawnCFrame: CFrame?)
 
 	RunService.Heartbeat:Connect(function(dt)
 		local occupant = seat.Occupant
-		headlight.Enabled = occupant ~= nil and vehicle:GetAttribute("EngineRunning") == true
-		if not occupant then
-			brakeLight.Enabled = false
-			steering.TargetAngle = 0
-			balance.CFrame = CFrame.fromOrientation(0, math.rad(targetYaw), 0)
-			return
-		end
-		if os.clock() - lastInputAt > 0.35 then
+		local deltaTime = math.clamp(dt, 1 / 240, 1 / 20)
+		headlight.Enabled = occupant ~= nil and state.running
+		if not occupant or os.clock() - lastInputAt > 0.35 then
 			input.throttle = 0
 			input.steer = 0
 			input.clutch = false
 		end
 
-		local deltaTime = math.clamp(dt, 1 / 240, 1 / 20)
-		local velocity = root.AssemblyLinearVelocity
-		local forward = root.CFrame:VectorToWorldSpace(Vector3.new(0, 0, 1))
-		local forwardSpeed = velocity:Dot(forward)
-		local braking = input.throttle * forwardSpeed < -0.5
-		brakeLight.Enabled = braking
-		-- Steering input describes the handlebar direction, independent of
-		-- whether the moped is travelling forwards or backwards. Only the body
-		-- yaw response reverses with travel direction below.
-		steering.TargetAngle = -input.steer * 28
-		local ratio = gearRatios[gear]
-		local clutchEngaged = ratio ~= nil and not input.clutch and not braking
-		local engineThrottle = if state.running and not braking
-			then math.abs(input.throttle)
-			else 0
-		local drivetrainTorque = 0
+		-- Ground under both axles gives the slope to lean the bike along.
+		local ignored: { Instance } = { vehicle }
+		for _, player in ipairs(Players:GetPlayers()) do
+			if player.Character then
+				table.insert(ignored, player.Character)
+			end
+		end
+		groundParams.FilterDescendantsInstances = ignored
+		local flatForward = Vector3.new(math.sin(targetYaw), 0, math.cos(targetYaw))
+		local function groundHeight(along: number): number?
+			local origin = root.Position + flatForward * along + Vector3.new(0, 2, 0)
+			local hit = Workspace:Raycast(origin, Vector3.new(0, -6, 0), groundParams)
+			return if hit then hit.Position.Y else nil
+		end
+		local frontHeight = groundHeight(wheelBaseStuds / 2)
+		local rearHeight = groundHeight(-wheelBaseStuds / 2)
+		local grounded = frontHeight ~= nil and rearHeight ~= nil
+		local targetPitch = 0
+		if frontHeight and rearHeight then
+			-- Negative rotation about X lifts the +Z nose.
+			targetPitch = -math.clamp(math.atan2(frontHeight - rearHeight, wheelBaseStuds), -0.6, 0.6)
+		end
+		pitch += (targetPitch - pitch) * math.min(deltaTime * 8, 1)
 
-		if clutchEngaged then
-			local baseResult = engine.step(state, {
-				throttle = engineThrottle,
+		local velocity = root.AssemblyLinearVelocity
+		local speed = velocity:Dot(flatForward)
+		local braking = input.throttle * speed < -0.5
+		brakeLight.Enabled = occupant ~= nil and braking
+		local gearData = gears[gear]
+		local clutchEngaged = gearData ~= nil and not input.clutch
+		local throttle = if state.running and not braking then math.abs(input.throttle) else 0
+		local reversing = input.throttle < 0 and speed <= 0.5
+		local acceleration = 0
+
+		if state.running and clutchEngaged then
+			local wheelRPM = math.abs(speed) / wheelRadiusStuds * Units.RAD_PER_SECOND_TO_RPM * gearData.ratio
+			-- The slipping clutch lets the engine stay above wheel speed when pulling away.
+			local slipRPM = engineSpecification.idleRPM + throttle * (launchRPM - engineSpecification.idleRPM)
+			local targetRPM = math.clamp(math.max(wheelRPM, slipRPM), engineSpecification.idleRPM, engineSpecification.redlineRPM)
+			state = { rpm = state.rpm + (targetRPM - state.rpm) * math.min(deltaTime * 12, 1), running = true }
+			if reversing then
+				if speed > -reverseSpeedLimit then
+					acceleration = -throttle * 6
+				end
+			elseif throttle > 0 then
+				local powerFade = math.clamp((engineSpecification.redlineRPM - wheelRPM) / 600, 0, 1)
+				local lowRevs = math.clamp(0.7 + 0.3 * wheelRPM / 3500, 0.7, 1)
+				acceleration = throttle * gearData.acceleration * powerFade * lowRevs
+			elseif math.abs(speed) > 0.5 then
+				acceleration = -math.sign(speed) * engineBrakeDeceleration
+			end
+		elseif occupant then
+			local result = engine.step(state, {
+				throttle = throttle,
 				fuelAvailable = true,
 				ignitionEnabled = ignitionEnabled,
 				starterTorqueNm = 0,
 				drivetrainTorqueNm = 0,
 				deltaTimeSeconds = deltaTime,
 			})
-
-			local engineRadiansPerSecond = Units.rpmToRadiansPerSecond(state.rpm)
-			local gearboxInputRPM =
-				math.abs(forwardSpeed) / wheelRadiusStuds
-				* Units.RAD_PER_SECOND_TO_RPM
-				* ratio
-			local targetRadiansPerSecond =
-				Units.rpmToRadiansPerSecond(gearboxInputRPM)
-			local synchronizationAcceleration =
-				(targetRadiansPerSecond - engineRadiansPerSecond)
-				/ clutchSynchronizationSeconds
-			local requestedTorque =
-				baseResult.combustionTorqueNm
-				- engineSpecification.frictionTorqueNm
-				- engineSpecification.rotationalInertiaKgM2
-					* synchronizationAcceleration
-			local clutchResult = ClutchModel.calculate(
-				clutchSpecification,
-				{
-					engagement = 1,
-					conditionFactor = 1,
-					requestedTorqueNm = requestedTorque,
-					engineRPM = state.rpm,
-					gearboxInputRPM = gearboxInputRPM,
-				}
-			)
-			local transmittedTorque = clutchResult.transmittedTorqueNm
-			if transmittedTorque > 0 then
-				transmittedTorque = math.min(
-					transmittedTorque,
-					math.max(baseResult.netTorqueNm, 0)
-				)
-			end
-			drivetrainTorque = transmittedTorque
+			state = result.state
 		end
 
-		local result = engine.step(state, {
-			throttle = engineThrottle,
-			fuelAvailable = true,
-			ignitionEnabled = ignitionEnabled,
-			starterTorqueNm = 0,
-			drivetrainTorqueNm = drivetrainTorque,
-			deltaTimeSeconds = deltaTime,
-		})
-		state = result.state
-		if result.stalled then
-			ignitionEnabled = false
-			vehicle:SetAttribute("EngineRunning", false)
+		speed += acceleration * deltaTime
+		local resistance = rollingDrag + airDrag * math.abs(speed)
+		if braking then
+			resistance += brakeDeceleration
 		end
+		-- Resistance stops at zero, so it can never push the bike backwards.
+		speed = approach(speed, 0, resistance * deltaTime)
+		if not occupant then
+			speed = 0
+		end
+
+		steerPosition = approach(steerPosition, input.steer, steerResponse * deltaTime)
+		local rolling = math.clamp(speed / 8, -1, 1)
+		local yawRate = maxYawRate * (1 - 0.55 * math.clamp(math.abs(speed) / 50, 0, 1))
+		-- The bike faces +Z, so a right turn is a negative rotation about +Y.
+		targetYaw -= steerPosition * rolling * yawRate * deltaTime
+		balance.CFrame = CFrame.fromOrientation(pitch, targetYaw, 0)
+
+		local newForward = Vector3.new(math.sin(targetYaw), 0, math.cos(targetYaw))
+		local vertical = velocity.Y
+		if grounded and math.abs(speed) > 0.5 then
+			vertical = -math.tan(pitch) * speed - 1 -- follow the slope, pressed down slightly
+		end
+		root.AssemblyLinearVelocity = newForward * speed + Vector3.new(0, vertical, 0)
+
+		steeringJoint.C0 = steeringBase * CFrame.Angles(0, -math.rad(steerPosition * maxSteerDegrees), 0)
+		wheelAngle = (wheelAngle + speed / wheelRadiusStuds * deltaTime) % (math.pi * 2)
+		frontWheelJoint.C0 = frontWheelBase * CFrame.Angles(wheelAngle, 0, 0)
+		rearWheelJoint.C0 = rearWheelBase * CFrame.Angles(wheelAngle, 0, 0)
+
+		vehicle:SetAttribute("EngineRunning", state.running)
 		vehicle:SetAttribute("EngineRPM", math.floor(state.rpm))
 		vehicle:SetAttribute("ClutchEngaged", clutchEngaged)
-
-		local driveAcceleration = 0
-		if state.running and clutchEngaged and ratio then
-			local wheelTorqueDirection = -math.sign(forwardSpeed)
-			if drivetrainTorque >= 0 then
-				wheelTorqueDirection = if input.throttle ~= 0
-					then math.sign(input.throttle)
-					else math.sign(forwardSpeed)
-			end
-			driveAcceleration =
-				math.abs(drivetrainTorque) * ratio
-				/ wheelRadiusMeters / metersPerStud
-				* wheelTorqueDirection / math.max(root.AssemblyMass, 1)
-			if input.throttle < 0 and forwardSpeed <= 0.25 then
-				local reverseSpeed = math.max(-forwardSpeed, 0)
-				driveAcceleration *=
-					0.35
-					* math.clamp(
-						1 - reverseSpeed / reverseSpeedLimitStudsPerSecond,
-						0,
-						1
-					)
-			end
-		end
-
-		local dragAcceleration =
-			forwardSpeed * 0.06 + math.sign(forwardSpeed) * 0.15
-		local brakeAcceleration = if braking
-			then math.sign(forwardSpeed) * 5
-			else 0
-		force.Force = forward
-			* (driveAcceleration - dragAcceleration - brakeAcceleration)
-			* root.AssemblyMass
-
-		local travelDirection = if math.abs(forwardSpeed) > 0.25 then math.sign(forwardSpeed) else 0
-		local yawRate = input.steer * travelDirection * math.clamp(math.abs(forwardSpeed) / 12, 0, 1) * 0.3
-		-- The bike faces +Z, so a right turn is a negative rotation about +Y.
-		targetYaw -= math.deg(yawRate * dt)
-		balance.CFrame = CFrame.fromOrientation(0, math.rad(targetYaw), 0)
-		vehicle:SetAttribute(
-			"SpeedKmh",
-			math.floor(velocity.Magnitude * kilometersPerHourPerStudPerSecond + 0.5)
-		)
-		if not result.state.running then
-			vehicle:SetAttribute("EngineRunning", false)
-		end
+		vehicle:SetAttribute("SpeedKmh", math.floor(math.abs(speed) * kilometersPerHourPerStudPerSecond + 0.5))
 	end)
 
 	print("[SovietBikeDay] Delta moped spawned. Walk up and press E to mount.")
