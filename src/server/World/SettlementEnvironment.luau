@@ -53,6 +53,12 @@ local function createPart(
 	canCollide: boolean?,
 	shape: Enum.PartType?
 ): BasePart
+	-- Upright cylinders are written as (diameter, height, diameter), but Roblox
+	-- cylinders run along X, so swap the axes and stand them up.
+	if shape == Enum.PartType.Cylinder and size.X == size.Z and size.Y ~= size.X then
+		size = Vector3.new(size.Y, size.X, size.Z)
+		cf *= CFrame.Angles(0, 0, math.pi / 2)
+	end
 	local part = Instance.new("Part")
 	part.Name = name
 	part.Size = size

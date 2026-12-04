@@ -120,6 +120,16 @@ function WorldBootstrap.start(): CFrame
 		BuildingManager.spawnAllBuildings({ raycastTerrain = true })
 	end
 	VegetationManager.start()
+	-- Scenery is decoration: a failure here must not stop the spawn or the moped.
+	-- Built in the background so players do not wait for it to spawn.
+	task.spawn(function()
+		local ok, failure = pcall(function()
+			require(script.Parent.CountrysideScenery).build()
+		end)
+		if not ok then
+			warn("[WorldBootstrap] Countryside scenery failed: " .. tostring(failure))
+		end
+	end)
 
 	vehicleSpawnCFrame = PlayerSpawnManager.start()
 	started = true
