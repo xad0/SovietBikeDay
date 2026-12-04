@@ -245,8 +245,9 @@ function RoadGenerator.generateGeometry(customOptions: GenerationOptions?): Fold
 
                 if length > 0.01 then
                     local look = delta.Unit
-                    local up = Vector3.new(0, 1, 0)
-                    local right = look:Cross(up).Unit
+                    local right = look:Cross(Vector3.yAxis).Unit
+                    -- Perpendicular to the slope, so hill segments stay square.
+                    local up = right:Cross(look).Unit
 
                     -- 1. Main road surface
                     local roadPart = Instance.new("Part")

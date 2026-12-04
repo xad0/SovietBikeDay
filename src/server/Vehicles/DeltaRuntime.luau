@@ -81,7 +81,14 @@ local function makePart(model: Model, name: string, size: Vector3, offset: CFram
 	part.CFrame = offset
 	part.Color = color
 	part.Material = material
-	part.Shape = shape or Enum.PartType.Block
+	if shape == Enum.PartType.Ball and (size.X ~= size.Y or size.Y ~= size.Z) then
+		-- Ball parts are forced to equal sides; a sphere mesh keeps the oval size.
+		local mesh = Instance.new("SpecialMesh")
+		mesh.MeshType = Enum.MeshType.Sphere
+		mesh.Parent = part
+	else
+		part.Shape = shape or Enum.PartType.Block
+	end
 	part.Anchored = false
 	part.CanCollide = name == "Wheel"
 	part.CanTouch = false
@@ -141,18 +148,14 @@ local function makeBeam(
 	end
 	up = up.Unit
 	local back = axis:Cross(up).Unit
-	local worldFrame = CFrame.fromMatrix(
-		parent.CFrame:PointToWorldSpace((startPoint + endPoint) * 0.5),
-		axis,
-		up,
-		back
-	)
+	-- All of these are relative to the parent, so the beam turns with the bike.
+	local localFrame = CFrame.fromMatrix((startPoint + endPoint) * 0.5, axis, up, back)
 	return makeLocalPart(
 		model,
 		parent,
 		name,
 		Vector3.new(length, radius * 2, radius * 2),
-		parent.CFrame:ToObjectSpace(worldFrame),
+		localFrame,
 		color,
 		material,
 		Enum.PartType.Cylinder
@@ -510,8 +513,8 @@ local function createMoped(spawnCFrame: CFrame): Model
 		model,
 		root,
 		"FuelCap",
-		Vector3.new(0.14, 0.07, 0.14),
-		CFrame.new(0, 1.77, -0.08),
+		Vector3.new(0.07, 0.14, 0.14),
+		CFrame.new(0, 1.77, -0.08) * CFrame.Angles(0, 0, math.pi / 2),
 		chrome,
 		Enum.Material.Metal,
 		Enum.PartType.Cylinder
@@ -610,8 +613,8 @@ local function createMoped(spawnCFrame: CFrame): Model
 		model,
 		root,
 		"SparkPlug",
-		Vector3.new(0.08, 0.17, 0.08),
-		CFrame.new(0, 1.27, 0.42),
+		Vector3.new(0.17, 0.08, 0.08),
+		CFrame.new(0, 1.27, 0.42) * CFrame.Angles(0, 0, math.pi / 2),
 		cream,
 		Enum.Material.Metal,
 		Enum.PartType.Cylinder
@@ -630,8 +633,8 @@ local function createMoped(spawnCFrame: CFrame): Model
 		model,
 		root,
 		"CarburetorBowl",
-		Vector3.new(0.15, 0.12, 0.15),
-		CFrame.new(0, 0.56, -0.38),
+		Vector3.new(0.12, 0.15, 0.15),
+		CFrame.new(0, 0.56, -0.38) * CFrame.Angles(0, 0, math.pi / 2),
 		chrome,
 		Enum.Material.Metal,
 		Enum.PartType.Cylinder
@@ -643,7 +646,7 @@ local function createMoped(spawnCFrame: CFrame): Model
 		model,
 		root,
 		"ExhaustMuffler",
-		Vector3.new(0.22, 0.22, 1.44),
+		Vector3.new(1.44, 0.22, 0.22),
 		CFrame.new(0.43, 0.49, -1.08) * CFrame.Angles(0, math.pi / 2, 0),
 		silver,
 		Enum.Material.Metal,
@@ -653,8 +656,8 @@ local function createMoped(spawnCFrame: CFrame): Model
 		model,
 		root,
 		"ExhaustEnd",
-		Vector3.new(0.14, 0.16, 0.12),
-		CFrame.new(0.43, 0.49, -1.88),
+		Vector3.new(0.12, 0.15, 0.15),
+		CFrame.new(0.43, 0.49, -1.88) * CFrame.Angles(0, math.pi / 2, 0),
 		black,
 		Enum.Material.Metal,
 		Enum.PartType.Cylinder
@@ -771,7 +774,7 @@ local function createMoped(spawnCFrame: CFrame): Model
 	)
 	local headlight = Instance.new("SpotLight")
 	headlight.Name = "Headlight"
-	headlight.Face = Enum.NormalId.Back
+	headlight.Face = Enum.NormalId.Right
 	headlight.Range = 34
 	headlight.Angle = 85
 	headlight.Brightness = 1.2
@@ -994,7 +997,7 @@ function DeltaRuntime.start(spawnCFrame: CFrame?)
 		-- Steering input describes the handlebar direction, independent of
 		-- whether the moped is travelling forwards or backwards. Only the body
 		-- yaw response reverses with travel direction below.
-		steering.TargetAngle = input.steer * 28
+		steering.TargetAngle = -input.steer * 28
 		local ratio = gearRatios[gear]
 		local clutchEngaged = ratio ~= nil and not input.clutch and not braking
 		local engineThrottle = if state.running and not braking
@@ -1098,7 +1101,8 @@ function DeltaRuntime.start(spawnCFrame: CFrame?)
 
 		local travelDirection = if math.abs(forwardSpeed) > 0.25 then math.sign(forwardSpeed) else 0
 		local yawRate = input.steer * travelDirection * math.clamp(math.abs(forwardSpeed) / 12, 0, 1) * 0.3
-		targetYaw += math.deg(yawRate * dt)
+		-- The bike faces +Z, so a right turn is a negative rotation about +Y.
+		targetYaw -= math.deg(yawRate * dt)
 		balance.CFrame = CFrame.fromOrientation(0, math.rad(targetYaw), 0)
 		vehicle:SetAttribute(
 			"SpeedKmh",
