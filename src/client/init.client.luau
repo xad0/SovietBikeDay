@@ -7,6 +7,8 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+require(script:WaitForChild("Controllers"):WaitForChild("RiderPose")).start()
+
 local player = Players.LocalPlayer
 local controlRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("DeltaControl") :: RemoteEvent
 local currentSeat: VehicleSeat? = nil
@@ -69,7 +71,7 @@ local touchActionBar = Instance.new("Frame")
 touchActionBar.Name = "TouchActions"
 touchActionBar.AnchorPoint = Vector2.new(1, 0)
 touchActionBar.Position = UDim2.new(1, -16, 0, 12)
-touchActionBar.Size = UDim2.fromOffset(176, 46)
+touchActionBar.Size = UDim2.fromOffset(268, 46)
 touchActionBar.BackgroundTransparency = 1
 touchActionBar.Visible = false
 touchActionBar.Parent = gui
@@ -106,6 +108,7 @@ end
 
 makeTouchAction("EngineButton", "Engine", "engine")
 makeTouchAction("DismountButton", "Exit", "dismount")
+makeTouchAction("AutoButton", "Auto", "auto")
 
 local function updateTouchLayout()
 	local touchEnabled = UserInputService.TouchEnabled
@@ -149,14 +152,16 @@ local function getControlHints(): string
 		and UserInputService:GetLastInputType() == Enum.UserInputType.Touch then
 		return "Engine / Exit: top buttons\nThrottle · Reverse / Brake · Left / Right\nHold Clutch · Gear − / +"
 	end
-	return "F/Start Engine · Shift/L1 Clutch\nW/S or RT/LT · A/D or D-pad\nQ/X Down · E/Y Up · Space/B Exit"
+	return "F/Start Engine · Shift/L1 Clutch\nW/S or RT/LT · A/D or D-pad\nQ/X Down · E/Y Up · G Auto · Space/B Exit"
 end
 
 local function handleAction(actionName: string, inputState: Enum.UserInputState): Enum.ContextActionResult
 	if not currentSeat or inputState ~= Enum.UserInputState.Begin then
 		return Enum.ContextActionResult.Pass
 	end
-	if actionName == "DeltaEngine" then
+	if actionName == "DeltaAuto" then
+		controlRemote:FireServer("auto")
+	elseif actionName == "DeltaEngine" then
 		controlRemote:FireServer("engine")
 	elseif actionName == "DeltaDismount" then
 		controlRemote:FireServer("dismount")
@@ -176,7 +181,7 @@ end
 
 local function unbindControls()
 	for _, actionName in ipairs({
-		"DeltaEngine", "DeltaDismount", "DeltaShiftUp", "DeltaShiftDown",
+		"DeltaAuto", "DeltaEngine", "DeltaDismount", "DeltaShiftUp", "DeltaShiftDown",
 		"DeltaThrottle", "DeltaBrake", "DeltaSteerLeft", "DeltaSteerRight", "DeltaClutch",
 	}) do
 		ContextActionService:UnbindAction(actionName)
@@ -196,6 +201,7 @@ local function updateSeat()
 	if currentSeat then
 		-- Seven is the documented maximum number of ContextActionService touch buttons.
 		-- Engine and exit use the custom touch bar above so all driving controls remain available.
+		ContextActionService:BindAction("DeltaAuto", handleAction, false, Enum.KeyCode.G, Enum.KeyCode.DPadUp)
 		ContextActionService:BindAction("DeltaEngine", handleAction, false, Enum.KeyCode.F, Enum.KeyCode.ButtonStart)
 		ContextActionService:BindAction("DeltaDismount", handleAction, false, Enum.KeyCode.Space, Enum.KeyCode.ButtonB)
 		ContextActionService:BindAction("DeltaShiftUp", handleAction, true, Enum.KeyCode.E, Enum.KeyCode.ButtonY)
@@ -265,6 +271,9 @@ RunService.RenderStepped:Connect(function()
 		local rpm = model and model:GetAttribute("EngineRPM") or 0
 		local gear = model and model:GetAttribute("Gear") or 0
 		local gearLabel = if gear == 0 then "N" else tostring(gear)
+		if model and model:GetAttribute("AutoGears") then
+			gearLabel ..= " AUTO"
+		end
 		label.Text = string.format(
 			"DELTA RMR 24  ·  GEAR %s\n%s  ·  %d km/h  ·  %d rpm\n%s",
 			gearLabel,

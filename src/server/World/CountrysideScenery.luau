@@ -10,11 +10,14 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local RoadNetworkData = require(Shared:WaitForChild("World"):WaitForChild("RoadNetworkData"))
 local SettlementLayout = require(Shared:WaitForChild("Environment"):WaitForChild("SettlementLayout"))
 
+local HouseModels = require(script.Parent.HouseModels)
+
 local CountrysideScenery = {}
 
 local FOLDER_NAME = "PamiskeScenery"
 local random = Random.new(1991)
-local roadSamples = {} -- { position, halfWidth }
+local roadCells = {} -- road samples bucketed by map cell for quick lookups
+local CELL = 64
 local occupied = {} -- { x, z, radius }
 
 local function rgb(r, g, b)
@@ -112,14 +115,16 @@ local function groundAt(x, z)
 end
 
 local function sampleRoads()
-	table.clear(roadSamples)
+	table.clear(roadCells)
 	for id, road in pairs(RoadNetworkData.getAllRoads()) do
 		for i = 1, #road.points - 1 do
 			local length = (road.points[i + 1] - road.points[i]).Magnitude
 			local steps = math.max(1, math.ceil(length / 8))
 			for s = 0, steps do
 				local position = RoadNetworkData.evaluateSegment(id, i, s / steps)
-				table.insert(roadSamples, { position = position, halfWidth = road.width / 2 })
+				local key = math.floor(position.X / CELL) * 10000 + math.floor(position.Z / CELL)
+				roadCells[key] = roadCells[key] or {}
+				table.insert(roadCells[key], { position = position, halfWidth = road.width / 2 })
 			end
 		end
 	end
@@ -142,10 +147,16 @@ local function isClear(x, z, radius)
 			return false
 		end
 	end
-	for _, sample in ipairs(roadSamples) do
-		local dx, dz = x - sample.position.X, z - sample.position.Z
-		if dx * dx + dz * dz < (radius + sample.halfWidth + 4) ^ 2 then
-			return false
+	local reach = math.ceil((radius + 20) / CELL)
+	local cellX, cellZ = math.floor(x / CELL), math.floor(z / CELL)
+	for i = cellX - reach, cellX + reach do
+		for j = cellZ - reach, cellZ + reach do
+			for _, sample in ipairs(roadCells[i * 10000 + j] or {}) do
+				local dx, dz = x - sample.position.X, z - sample.position.Z
+				if dx * dx + dz * dz < (radius + sample.halfWidth + 4) ^ 2 then
+					return false
+				end
+			end
 		end
 	end
 	return true
@@ -440,6 +451,7 @@ end
 
 local function tree(folder, position, kind)
 	local m = model(folder, kind)
+	m.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	local base = CFrame.new(position) * CFrame.Angles(0, random:NextNumber(0, math.pi * 2), 0)
 	local scale = random:NextNumber(0.8, 1.3)
 	if kind == "Birch" then
@@ -506,6 +518,93 @@ local function hayFields(folder)
 	end
 end
 
+-- ---------------------------------------------------------------- homesteads and woods
+
+local function homestead(folder, cf, variant)
+	local m = model(folder, "Homestead")
+	local home = if variant % 3 == 0 then HouseModels.brick(variant) else HouseModels.timber(variant)
+	home:PivotTo(cf * CFrame.new(0, 1, 4) * home:GetPivot())
+	home.Parent = m
+	-- Front fence with a gate gap, side shed, woodpile and apple tree
+	for x = -30, 30, 2 do
+		if math.abs(x) > 5 then
+			part(m, "Picket", Vector3.new(0.5, 3.4, 0.25), cf * CFrame.new(x, 1.5, -30), WOOD, Enum.Material.WoodPlanks, false)
+		end
+	end
+	for _, x in ipairs({ -18, 18 }) do
+		part(m, "Rail", Vector3.new(25, 0.3, 0.3), cf * CFrame.new(x, 2.2, -29.8), WOOD, Enum.Material.Wood)
+	end
+	local shed = cf * CFrame.new(23, 0, 14)
+	foundation(m, shed, 11, 15)
+	part(m, "Shed", Vector3.new(11, 8, 15), shed * CFrame.new(0, 4, 0), DARK_WOOD, Enum.Material.WoodPlanks)
+	gable(m, 13, 17, 4, shed * CFrame.new(0, 8, 0), ASBESTOS, Enum.Material.CorrodedMetal)
+	for row = 0, 2 do
+		for i = 0, 6 - row do
+			local log = part(m, "Firewood", Vector3.new(3, 1, 1), cf * CFrame.new(-22 + i + row * 0.5, 0.5 + row * 0.85, 12) * CFrame.Angles(0, math.pi / 2, 0), rgb(150, 112, 74), Enum.Material.Wood)
+			log.Shape = Enum.PartType.Cylinder
+		end
+	end
+	local apple = cf * CFrame.new(-22, 0, -14)
+	post(m, "Trunk", 7, 1.2, apple * CFrame.new(0, 3, 0), DARK_WOOD, Enum.Material.Wood)
+	ball(m, "Crown", Vector3.new(11, 8, 11), apple * CFrame.new(0, 9, 0), rgb(94, 118, 62), Enum.Material.Grass, false)
+	for i = 1, 6 do
+		ball(m, "Apple", Vector3.new(0.7, 0.7, 0.7), apple * CFrame.new(math.cos(i) * 5, 7.5 + i % 3, math.sin(i) * 5), rgb(186, 56, 44), nil, false)
+	end
+end
+
+local function church(folder, cf)
+	local m = model(folder, "Church")
+	local white = rgb(212, 206, 190)
+	local roof = rgb(130, 62, 48)
+	foundation(m, cf, 36, 62)
+	part(m, "Nave", Vector3.new(30, 26, 48), cf * CFrame.new(0, 13, 6), white, Enum.Material.Concrete)
+	gable(m, 50, 33, 14, cf * CFrame.new(0, 26, 6) * CFrame.Angles(0, math.pi / 2, 0), roof, Enum.Material.CorrodedMetal)
+	for _, x in ipairs({ -10, 10 }) do
+		part(m, "Tower", Vector3.new(10, 50, 10), cf * CFrame.new(x, 25, -22), white, Enum.Material.Concrete)
+		for tier = 0, 3 do
+			part(m, "Spire", Vector3.new(9 - tier * 2.3, 4, 9 - tier * 2.3), cf * CFrame.new(x, 52 + tier * 4, -22), roof, Enum.Material.CorrodedMetal)
+		end
+		part(m, "CrossUp", Vector3.new(0.5, 5, 0.5), cf * CFrame.new(x, 68, -22), OCHRE, Enum.Material.Metal, false)
+		part(m, "CrossArm", Vector3.new(3, 0.5, 0.5), cf * CFrame.new(x, 69, -22), OCHRE, Enum.Material.Metal, false)
+		part(m, "TowerWindow", Vector3.new(3, 8, 0.4), cf * CFrame.new(x, 38, -27.1), GLASS, Enum.Material.Glass, false)
+	end
+	part(m, "Door", Vector3.new(8, 13, 0.6), cf * CFrame.new(0, 6.5, -18.2), DARK_WOOD, Enum.Material.WoodPlanks, false)
+	for _, x in ipairs({ -15.2, 15.2 }) do
+		for _, z in ipairs({ -6, 6, 18 }) do
+			part(m, "NaveWindow", Vector3.new(0.4, 11, 4), cf * CFrame.new(x, 14, z), GLASS, Enum.Material.Glass, false)
+		end
+	end
+end
+
+local function woods(folder)
+	local count = 0
+	for _ = 1, 60 do
+		local cx, cz = random:NextNumber(-4700, 4700), random:NextNumber(-4700, 4700)
+		local birchWood = random:NextNumber() < 0.3
+		local grid = {}
+		for _ = 1, 90 do
+			local angle, distance = random:NextNumber(0, math.pi * 2), math.sqrt(random:NextNumber()) * 170
+			local x, z = cx + math.cos(angle) * distance, cz + math.sin(angle) * distance
+			local key = math.floor(x / 13) * 10000 + math.floor(z / 13)
+			if count < 2600 and not grid[key] and isClear(x, z, 8) then
+				local y = groundAt(x, z)
+				if y then
+					grid[key] = true
+					tree(folder, Vector3.new(x, y, z), if birchWood or random:NextNumber() < 0.15 then "Birch" else "Pine")
+					count += 1
+					if count % 3 == 0 then
+						ball(folder, "Bush", Vector3.new(5, 3, 5), CFrame.new(x + random:NextNumber(-7, 7), y + 0.8, z + random:NextNumber(-7, 7)), rgb(72, 96, 56), Enum.Material.Grass, false)
+					end
+					if count % 40 == 0 then
+						task.wait()
+					end
+				end
+			end
+		end
+	end
+	return count
+end
+
 -- ---------------------------------------------------------------- layout
 
 local function place(roadId, segment, t, side, offset, radius, builder)
@@ -513,6 +612,28 @@ local function place(roadId, segment, t, side, offset, radius, builder)
 	if cf then
 		builder(cf)
 	end
+end
+
+local function homesteads(folder)
+	local roads = RoadNetworkData.getAllRoads()
+	local count = 0
+	for number = 1, 15 do
+		local id = "R" .. number
+		local road = roads[id]
+		if road and id ~= "R1" then
+			for segment = 1, #road.points - 1 do
+				if count < 48 and (segment + number) % 2 == 0 then
+					local side = if (segment + number) % 4 == 0 then 1 else -1
+					place(id, segment, 0.45, side, 42, 38, function(cf)
+						count += 1
+						homestead(folder, cf, count)
+					end)
+					task.wait()
+				end
+			end
+		end
+	end
+	return count
 end
 
 local function atmosphere()
@@ -588,9 +709,18 @@ function CountrysideScenery.build()
 		end)
 	end
 
+	-- More village: church, school, flats and shops
+	place("R11", 2, 0.5, 1, 50, 44, function(cf) church(folder, cf) end)
+	place("R11", 3, 0.5, -1, 30, 28, function(cf) shopfront(folder, cf, "PAMIŠKĖS MOKYKLA", 52, WHITE_BRICK, "School") end)
+	place("R2", 6, 0.2, -1, 48, 42, function(cf) panelBlock(folder, cf, 5, "PanelBlockC") end)
+	place("R11", 1, 0.5, -1, 48, 42, function(cf) panelBlock(folder, cf, 3, "PanelBlockD") end)
+	place("R7", 3, 0.5, 1, 24, 18, function(cf) shopfront(folder, cf, "PARDUOTUVĖ", 26, MINT, "NorthShop") end)
+	place("R12", 2, 0.3, -1, 45, 52, function(cf) cowshed(folder, cf) end)
+
+	local homes = homesteads(folder)
 	hayFields(folder)
-	local trees = forests(folder)
-	print(string.format("[Scenery] Countryside built with %d trees.", trees))
+	local trees = forests(folder) + woods(folder)
+	print(string.format("[Scenery] Countryside built with %d homesteads and %d trees.", homes, trees))
 end
 
 return table.freeze(CountrysideScenery)

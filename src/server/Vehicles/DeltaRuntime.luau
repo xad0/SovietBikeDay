@@ -41,6 +41,7 @@ local engine = EngineModel.new(engineSpecification)
 local gears = {
 	[1] = { ratio = 22, acceleration = 14 }, -- tops out near 29 km/h
 	[2] = { ratio = 13, acceleration = 10 }, -- tops out near 49 km/h
+	[3] = { ratio = 10, acceleration = 7.5 }, -- tops out near 62 km/h
 }
 local launchRPM = 2800
 local brakeDeceleration = 22
@@ -776,6 +777,9 @@ function DeltaRuntime.start(spawnCFrame: CFrame?)
 	local rearWheelBase = rearWheelJoint.C0
 	local steerPosition = 0
 	local wheelAngle = 0
+	local roll = 0
+	local automatic = false
+	local lastShiftAt = 0
 	local headlight = vehicle:FindFirstChild("Headlight", true) :: SpotLight
 	local brakeLight = vehicle:FindFirstChild("BrakeLight", true) :: PointLight
 	local state: EngineModel.State = { rpm = 0, running = false }
@@ -836,6 +840,9 @@ function DeltaRuntime.start(spawnCFrame: CFrame?)
 			input.clutch = true
 			gear = math.clamp(gear + direction, 0, #gears)
 			vehicle:SetAttribute("Gear", gear)
+		elseif action == "auto" then
+			automatic = not automatic
+			vehicle:SetAttribute("AutoGears", automatic)
 		elseif action == "dismount" then
 			local humanoid = seat.Occupant
 			if humanoid then humanoid.Sit = false end
@@ -890,6 +897,26 @@ function DeltaRuntime.start(spawnCFrame: CFrame?)
 		local speed = velocity:Dot(flatForward)
 		local braking = input.throttle * speed < -0.5
 		brakeLight.Enabled = occupant ~= nil and braking
+		if automatic and occupant and state.running and os.clock() - lastShiftAt > 0.6 then
+			local nextGear = gear
+			if gear == 0 then
+				if input.throttle ~= 0 then
+					nextGear = 1
+				end
+			else
+				local rpm = math.abs(speed) / wheelRadiusStuds * Units.RAD_PER_SECOND_TO_RPM * gears[gear].ratio
+				if rpm > 4900 and gear < #gears and input.throttle > 0 then
+					nextGear = gear + 1
+				elseif rpm < 2300 and gear > 1 then
+					nextGear = gear - 1
+				end
+			end
+			if nextGear ~= gear then
+				gear = nextGear
+				lastShiftAt = os.clock()
+				vehicle:SetAttribute("Gear", gear)
+			end
+		end
 		local gearData = gears[gear]
 		local clutchEngaged = gearData ~= nil and not input.clutch
 		local throttle = if state.running and not braking then math.abs(input.throttle) else 0
@@ -941,7 +968,10 @@ function DeltaRuntime.start(spawnCFrame: CFrame?)
 		local yawRate = maxYawRate * (1 - 0.55 * math.clamp(math.abs(speed) / 50, 0, 1))
 		-- The bike faces +Z, so a right turn is a negative rotation about +Y.
 		targetYaw -= steerPosition * rolling * yawRate * deltaTime
-		balance.CFrame = CFrame.fromOrientation(pitch, targetYaw, 0)
+		-- Lean into corners, more the faster the bike goes.
+		local targetRoll = steerPosition * math.clamp(speed / 40, -1, 1) * math.rad(22)
+		roll += (targetRoll - roll) * math.min(deltaTime * 6, 1)
+		balance.CFrame = CFrame.fromOrientation(pitch, targetYaw, roll)
 
 		local newForward = Vector3.new(math.sin(targetYaw), 0, math.cos(targetYaw))
 		local vertical = velocity.Y

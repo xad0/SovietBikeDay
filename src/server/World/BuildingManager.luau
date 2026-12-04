@@ -10,6 +10,7 @@ local BuildingCatalog = require(Shared:WaitForChild("Environment"):WaitForChild(
 local SettlementLayout = require(Shared:WaitForChild("Environment"):WaitForChild("SettlementLayout"))
 local BuildingModels = require(script.Parent.BuildingModels)
 local SettlementEnvironment = require(script.Parent.SettlementEnvironment)
+local HouseModels = require(script.Parent.HouseModels)
 
 type BuildingSpec = BuildingCatalog.BuildingSpec
 type BuildingPlot = SettlementLayout.BuildingPlot
@@ -217,9 +218,19 @@ function BuildingManager.spawnAllBuildings(options: { raycastTerrain: boolean?, 
 			continue
 		end
 
+		-- The scripted houses are more detailed than the imported ones, so they win.
+		local detailed: Model? = nil
+		if spec.id == "Farmhouse_Timber" then
+			detailed = HouseModels.timber(spawned + 1)
+		elseif spec.id == "House_Brick" then
+			detailed = HouseModels.brick(spawned + 1)
+		end
+
 		local asset = assets and assets:FindFirstChild(spec.id)
 		local model: Model? = nil
-		if asset then
+		if detailed then
+			model = detailed
+		elseif asset then
 			model = wrapImportedAsset(asset)
 		else
 			model = BuildingModels.get(spec.id)
