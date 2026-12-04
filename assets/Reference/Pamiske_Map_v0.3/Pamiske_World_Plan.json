@@ -1,0 +1,882 @@
+{
+  "project": "Soviet Bike Day",
+  "region": "Pamiškė District",
+  "revision": "0.3 – expanded regional terrain and level layout",
+  "coordinate_system": {
+    "origin": "world center",
+    "x_axis": "east positive",
+    "z_axis": "north positive",
+    "image_orientation": "top edge = north (+Z)",
+    "world_size_studs": [
+      10240,
+      10240
+    ],
+    "bounds_xz": [
+      -5120.0,
+      5120.0,
+      -5120.0,
+      5120.0
+    ],
+    "heightmap_pixels": [
+      2560,
+      2560
+    ],
+    "studs_per_pixel": 4,
+    "heightmap_import": {
+      "selection_size_studs": [
+        10240,
+        144.0,
+        10240
+      ],
+      "selection_center_studs": [
+        0,
+        132.0,
+        0
+      ],
+      "selection_bottom_y": 60.0,
+      "selection_top_y": 204.0,
+      "surface_elevation_range_studs": [
+        85.49421691894531,
+        168.6094207763672
+      ],
+      "grayscale_encoding": "gray = (surfaceY - 60) / 144 * 255"
+    }
+  },
+  "terrain": {
+    "landform": "Baltic low glacial moraine district: several long asymmetric moraine belts, low drumlin/kame hummocks, kettle lake basin, shallow meandering stream valley, wet meadow and drainage swales.",
+    "character": "noticeably rolling and locally irregular without alpine peaks",
+    "water_guidance": {
+      "lake_surface_y_initial": 112,
+      "stream_surface_y_initial": 105,
+      "wet_meadow_surface_y_initial": 108
+    },
+    "heightmap_scope": "terrain shape only; no buildings, roads, vegetation, materials, water or props"
+  },
+  "roads": [
+    {
+      "id": "R1",
+      "name": "Regional paved road",
+      "class": "regional_asphalt",
+      "width_studs": 26,
+      "points": [
+        [
+          -5120,
+          -1180,
+          114.3985366821289
+        ],
+        [
+          -4550,
+          -1090,
+          122.96564483642578
+        ],
+        [
+          -3970,
+          -930,
+          132.98162841796875
+        ],
+        [
+          -3360,
+          -760,
+          124.83370208740234
+        ],
+        [
+          -2780,
+          -590,
+          128.06427001953125
+        ],
+        [
+          -2180,
+          -400,
+          118.29281616210938
+        ],
+        [
+          -1600,
+          -180,
+          117.82616424560547
+        ],
+        [
+          -1000,
+          80,
+          111.98517608642578
+        ],
+        [
+          -420,
+          330,
+          115.59321594238281
+        ],
+        [
+          180,
+          580,
+          119.47661590576172
+        ],
+        [
+          780,
+          850,
+          125.16022491455078
+        ],
+        [
+          1390,
+          1160,
+          115.07600402832031
+        ],
+        [
+          2010,
+          1530,
+          119.90008544921875
+        ],
+        [
+          2630,
+          2040,
+          114.86933135986328
+        ],
+        [
+          3270,
+          2600,
+          118.87664794921875
+        ],
+        [
+          3920,
+          3140,
+          114.58535766601562
+        ],
+        [
+          4550,
+          3550,
+          108.55382537841797
+        ],
+        [
+          5120,
+          3790,
+          115.88914489746094
+        ]
+      ]
+    },
+    {
+      "id": "R2",
+      "name": "Pamiškė village street",
+      "class": "village_asphalt",
+      "width_studs": 17,
+      "points": [
+        [
+          -3380,
+          180,
+          117.68866729736328
+        ],
+        [
+          -3020,
+          440,
+          118.83590698242188
+        ],
+        [
+          -2600,
+          700,
+          115.1346664428711
+        ],
+        [
+          -2150,
+          850,
+          107.27230834960938
+        ],
+        [
+          -1690,
+          850,
+          119.685791015625
+        ],
+        [
+          -1250,
+          680,
+          109.2352294921875
+        ],
+        [
+          -880,
+          390,
+          114.17111206054688
+        ],
+        [
+          -560,
+          80,
+          118.91207885742188
+        ],
+        [
+          -260,
+          -220,
+          125.31029510498047
+        ]
+      ]
+    },
+    {
+      "id": "R3",
+      "name": "Garage cooperative service road",
+      "class": "service_asphalt",
+      "width_studs": 14,
+      "points": [
+        [
+          -420,
+          330,
+          115.59321594238281
+        ],
+        [
+          -170,
+          0,
+          128.22019958496094
+        ],
+        [
+          120,
+          -340,
+          122.5631103515625
+        ],
+        [
+          400,
+          -720,
+          115.78717803955078
+        ],
+        [
+          680,
+          -1130,
+          109.13877868652344
+        ],
+        [
+          960,
+          -1480,
+          136.3985137939453
+        ],
+        [
+          1250,
+          -1750,
+          138.2402801513672
+        ]
+      ]
+    },
+    {
+      "id": "R4",
+      "name": "Lake and sawmill road",
+      "class": "gravel",
+      "width_studs": 11,
+      "points": [
+        [
+          2630,
+          2040,
+          114.86933135986328
+        ],
+        [
+          2960,
+          2370,
+          125.66252899169922
+        ],
+        [
+          3350,
+          2660,
+          121.19050598144531
+        ],
+        [
+          3710,
+          3030,
+          124.67498779296875
+        ],
+        [
+          4050,
+          3420,
+          95.31072998046875
+        ]
+      ]
+    },
+    {
+      "id": "R5",
+      "name": "Farm lane",
+      "class": "gravel",
+      "width_studs": 10,
+      "points": [
+        [
+          1390,
+          1160,
+          115.07600402832031
+        ],
+        [
+          1880,
+          830,
+          123.67398071289062
+        ],
+        [
+          2360,
+          390,
+          114.01924896240234
+        ],
+        [
+          2800,
+          -160,
+          109.39912414550781
+        ],
+        [
+          3290,
+          -840,
+          118.99872589111328
+        ],
+        [
+          3740,
+          -1540,
+          130.77174377441406
+        ],
+        [
+          4220,
+          -2210,
+          130.42047119140625
+        ],
+        [
+          4720,
+          -2700,
+          129.0198211669922
+        ]
+      ]
+    },
+    {
+      "id": "R6",
+      "name": "West workshop lane",
+      "class": "gravel",
+      "width_studs": 10,
+      "points": [
+        [
+          -3970,
+          -930,
+          132.98162841796875
+        ],
+        [
+          -4180,
+          -1420,
+          119.0267562866211
+        ],
+        [
+          -4320,
+          -1970,
+          116.76914978027344
+        ],
+        [
+          -4410,
+          -2510,
+          137.5148162841797
+        ],
+        [
+          -4680,
+          -3070,
+          135.29779052734375
+        ]
+      ]
+    },
+    {
+      "id": "R7",
+      "name": "Northern forest lane",
+      "class": "gravel",
+      "width_studs": 9,
+      "points": [
+        [
+          -3020,
+          440,
+          118.83590698242188
+        ],
+        [
+          -3310,
+          1010,
+          125.88611602783203
+        ],
+        [
+          -3190,
+          1640,
+          121.93351745605469
+        ],
+        [
+          -2820,
+          2210,
+          118.06159973144531
+        ],
+        [
+          -2200,
+          2670,
+          123.69306945800781
+        ],
+        [
+          -1430,
+          3020,
+          146.20494079589844
+        ],
+        [
+          -600,
+          3270,
+          144.442626953125
+        ],
+        [
+          260,
+          3280,
+          139.15980529785156
+        ]
+      ]
+    },
+    {
+      "id": "R8",
+      "name": "East field access",
+      "class": "gravel",
+      "width_studs": 9,
+      "points": [
+        [
+          2010,
+          1530,
+          119.90008544921875
+        ],
+        [
+          2580,
+          1280,
+          119.63904571533203
+        ],
+        [
+          3160,
+          1120,
+          126.74174499511719
+        ],
+        [
+          3790,
+          1280,
+          121.17432403564453
+        ],
+        [
+          4390,
+          1660,
+          129.61505126953125
+        ],
+        [
+          5010,
+          2050,
+          137.21571350097656
+        ]
+      ]
+    },
+    {
+      "id": "R9",
+      "name": "Southern forest service road",
+      "class": "gravel",
+      "width_studs": 8,
+      "points": [
+        [
+          120,
+          -340,
+          122.5631103515625
+        ],
+        [
+          280,
+          -900,
+          111.16492462158203
+        ],
+        [
+          540,
+          -1500,
+          135.4763946533203
+        ],
+        [
+          420,
+          -2160,
+          147.57273864746094
+        ],
+        [
+          120,
+          -2790,
+          121.9591293334961
+        ],
+        [
+          260,
+          -3420,
+          119.44977569580078
+        ]
+      ]
+    },
+    {
+      "id": "R10",
+      "name": "West agricultural connector",
+      "class": "gravel",
+      "width_studs": 8,
+      "points": [
+        [
+          -5120,
+          -1180,
+          114.3985366821289
+        ],
+        [
+          -4930,
+          -620,
+          115.22186279296875
+        ],
+        [
+          -4750,
+          40,
+          122.41869354248047
+        ],
+        [
+          -4400,
+          620,
+          127.03185272216797
+        ],
+        [
+          -3930,
+          1100,
+          125.40209197998047
+        ]
+      ]
+    },
+    {
+      "id": "R11",
+      "name": "Northern settlement connector",
+      "class": "village_asphalt",
+      "width_studs": 13,
+      "points": [
+        [
+          -2150,
+          850,
+          107.27230834960938
+        ],
+        [
+          -1860,
+          1370,
+          117.54564666748047
+        ],
+        [
+          -1450,
+          1760,
+          118.95380401611328
+        ],
+        [
+          -930,
+          1970,
+          132.82403564453125
+        ],
+        [
+          -380,
+          1920,
+          119.14110565185547
+        ],
+        [
+          160,
+          1690,
+          114.77542877197266
+        ],
+        [
+          620,
+          1400,
+          121.3135757446289
+        ]
+      ]
+    },
+    {
+      "id": "R12",
+      "name": "Timber yard access",
+      "class": "service_asphalt",
+      "width_studs": 12,
+      "points": [
+        [
+          620,
+          1400,
+          121.3135757446289
+        ],
+        [
+          1040,
+          1610,
+          129.97854614257812
+        ],
+        [
+          1500,
+          1770,
+          127.34578704833984
+        ],
+        [
+          1990,
+          1780,
+          129.0169677734375
+        ],
+        [
+          2460,
+          1590,
+          117.89518737792969
+        ]
+      ]
+    },
+    {
+      "id": "R13",
+      "name": "Eastern rural loop",
+      "class": "gravel",
+      "width_studs": 9,
+      "points": [
+        [
+          3920,
+          3140,
+          114.58535766601562
+        ],
+        [
+          4620,
+          2820,
+          124.39175415039062
+        ],
+        [
+          4930,
+          2230,
+          138.03173828125
+        ],
+        [
+          4780,
+          1650,
+          124.5162353515625
+        ],
+        [
+          4390,
+          1120,
+          137.12562561035156
+        ],
+        [
+          3790,
+          760,
+          118.44527435302734
+        ],
+        [
+          3160,
+          620,
+          118.6738052368164
+        ]
+      ]
+    },
+    {
+      "id": "R14",
+      "name": "Southern village connector",
+      "class": "gravel",
+      "width_studs": 9,
+      "points": [
+        [
+          -880,
+          390,
+          114.17111206054688
+        ],
+        [
+          -1290,
+          -120,
+          116.93058013916016
+        ],
+        [
+          -1780,
+          -650,
+          115.89569091796875
+        ],
+        [
+          -2220,
+          -1210,
+          119.21979522705078
+        ],
+        [
+          -2470,
+          -1860,
+          131.9795379638672
+        ],
+        [
+          -2610,
+          -2480,
+          149.4726104736328
+        ]
+      ]
+    },
+    {
+      "id": "R15",
+      "name": "Farm and southern hamlet link",
+      "class": "gravel",
+      "width_studs": 8,
+      "points": [
+        [
+          1250,
+          -1750,
+          138.2402801513672
+        ],
+        [
+          1850,
+          -2250,
+          155.12277221679688
+        ],
+        [
+          2520,
+          -2670,
+          140.23646545410156
+        ],
+        [
+          3220,
+          -3000,
+          119.4558334350586
+        ],
+        [
+          3910,
+          -3210,
+          122.69613647460938
+        ],
+        [
+          4600,
+          -3380,
+          120.01235961914062
+        ]
+      ]
+    }
+  ],
+  "areas": [
+    {
+      "id": "village",
+      "name": "Pamiškė village",
+      "center_xz": [
+        -2170,
+        760
+      ],
+      "extent_studs": [
+        1400,
+        1080
+      ],
+      "character": "A loose elongated settlement with detached homesteads, gardens, sheds and a small Soviet-era apartment estate."
+    },
+    {
+      "id": "north_hamlet",
+      "name": "Northern hamlet",
+      "center_xz": [
+        -3750,
+        1450
+      ],
+      "extent_studs": [
+        660,
+        520
+      ],
+      "character": "A smaller scattering of farmhouses along a forest-edge connector."
+    },
+    {
+      "id": "school",
+      "name": "School and community yard",
+      "center_xz": [
+        -650,
+        1900
+      ],
+      "extent_studs": [
+        920,
+        640
+      ],
+      "character": "Low institutional buildings, yard, sports ground and bus turning area."
+    },
+    {
+      "id": "garage_coop",
+      "name": "Garage cooperative",
+      "center_xz": [
+        560,
+        -1240
+      ],
+      "extent_studs": [
+        1300,
+        880
+      ],
+      "character": "Several rows of varied garages with a wide service yard and informal parking."
+    },
+    {
+      "id": "workshop",
+      "name": "Repair workshop",
+      "center_xz": [
+        -4420,
+        -2550
+      ],
+      "extent_studs": [
+        700,
+        520
+      ],
+      "character": "Independent rural motorcycle repair yard, shed and parts storage."
+    },
+    {
+      "id": "fuel",
+      "name": "Petrol station",
+      "center_xz": [
+        1600,
+        600
+      ],
+      "extent_studs": [
+        540,
+        410
+      ],
+      "character": "Modest roadside fuel station with a practical forecourt and small shop."
+    },
+    {
+      "id": "timber_yard",
+      "name": "Sawmill and timber yard",
+      "center_xz": [
+        1690,
+        2030
+      ],
+      "extent_studs": [
+        1040,
+        820
+      ],
+      "character": "Forest-edge working yard with log stacks, shed, loading area and gravel apron."
+    },
+    {
+      "id": "farm",
+      "name": "Farmstead",
+      "center_xz": [
+        3830,
+        -3180
+      ],
+      "extent_studs": [
+        1120,
+        840
+      ],
+      "character": "House, barn, machinery shed, gardens, fenced paddock and irregular agricultural parcels."
+    },
+    {
+      "id": "lake",
+      "name": "Kettle lake",
+      "center_xz": [
+        4050.0,
+        3700.0
+      ],
+      "approx_extent_studs": [
+        1580,
+        1090
+      ],
+      "character": "Irregular glacial basin, shallow shelves, reed coves, informal bathing point and pier."
+    },
+    {
+      "id": "wet_meadow",
+      "name": "Wet meadow and stream corridor",
+      "center_xz": [
+        2750,
+        0
+      ],
+      "extent_studs": [
+        1760,
+        1180
+      ],
+      "character": "Meandering stream, damp grassland, reed beds, ditches and culverts."
+    }
+  ],
+  "visual_direction": {
+    "period": "1990s / early post-Soviet Baltic rural atmosphere",
+    "palette": "desaturated pine and birch greens, pale dry grass, weathered timber, aged cream render, faded mint, rusted metal, worn asphalt and buff gravel",
+    "style": "grounded semi-realistic environment, credible scale, irregular settlement pattern, non-repeating silhouettes",
+    "avoid": [
+      "toy-like primary colours",
+      "perfectly flat grass planes",
+      "uniform spherical trees",
+      "identical cloned buildings",
+      "perfectly straight roads",
+      "alpine peaks"
+    ]
+  },
+  "asset_standards": {
+    "rural_houses": "at least 4 distinct shells, varied roof pitch and additions, visible eaves, foundations, chimney, mixed windows, patches and garden sheds",
+    "apartment_estate": "3–4 storeys, realistic window rhythm, stairwell, balconies, roof drainage, pipes and façade repairs",
+    "garage_cooperative": "6–8 variants with different doors, patched roofs, side doors, concrete seams, rust and improvised yards",
+    "vegetation": "pine, birch, alder/willow and mixed broadleaf; habitat-based clusters, varied age/height/crown silhouettes and LODs",
+    "roads": "terrain-conforming spline meshes, crown/camber, shoulders, ditch, culverts, edge wear, repairs and surface transitions",
+    "performance": "streaming, LODs, simple collision proxies, limited dynamic shadow casters, avoid thousands of separately scripted decorative Parts"
+  },
+  "build_order": [
+    "Import heightmap and inspect landform before placing assets.",
+    "Create lake, stream, wet meadow and drainage ditch water/material passes.",
+    "Lay regional paved route and village streets following the designed centerlines.",
+    "Create secondary gravel tracks, shoulders, culverts and driveways.",
+    "Model and place settlement kits by plots; vary footprints and orientation.",
+    "Build the garage co-op, petrol station, workshop, timber yard and farm as complete compounds.",
+    "Add forest belts, windbreaks, field margins, reeds, hedges and yard vegetation.",
+    "Add poles, signage, fences, clutter and atmospheric details.",
+    "Enable streaming and profile in busy conditions on the minimum target laptop."
+  ],
+  "compatibility_note": "This replaces the previous 2,048-stud and 6,144-stud prototype layouts. Do not run the old WorldBuilder or TerrainPass modules against this layout."
+}

@@ -1,0 +1,807 @@
+[
+  {
+    "folder": "Moped_Delta_Refined",
+    "name": "Delta RMR 24",
+    "source_extent_meters": [
+      1.069,
+      1.427,
+      2.536
+    ],
+    "expected_import_extent_studs": [
+      3.82,
+      5.1,
+      9.06
+    ],
+    "export_scale": 3.5714285714,
+    "source_mesh_objects": 245,
+    "export_mesh_objects": 8,
+    "assemblies": [
+      "FrontWheel",
+      "RearWheel",
+      "MainFrameAndBody",
+      "SteeringAssembly",
+      "FendersAndLuggage",
+      "FuelTank",
+      "SeatAndSideCovers",
+      "PowertrainVisual"
+    ],
+    "assembly_pivots_m": {
+      "FrontWheel": [
+        0,
+        0.375,
+        0.872
+      ],
+      "RearWheel": [
+        0,
+        0.375,
+        -0.908
+      ],
+      "MainFrameAndBody": [
+        0,
+        0,
+        0
+      ],
+      "SteeringAssembly": [
+        0,
+        1.02,
+        0.902
+      ],
+      "FendersAndLuggage": [
+        0,
+        0,
+        0
+      ],
+      "FuelTank": [
+        0,
+        0,
+        0
+      ],
+      "SeatAndSideCovers": [
+        0,
+        0,
+        0
+      ],
+      "PowertrainVisual": [
+        0,
+        0,
+        0
+      ]
+    },
+    "vertices": 11350,
+    "faces": 9076
+  },
+  {
+    "folder": "Ring_R13",
+    "name": "Ring R-13",
+    "source_extent_meters": [
+      1.069,
+      1.427,
+      2.381
+    ],
+    "expected_import_extent_studs": [
+      3.82,
+      5.1,
+      8.5
+    ],
+    "export_scale": 3.5714285714,
+    "source_mesh_objects": 239,
+    "export_mesh_objects": 8,
+    "assemblies": [
+      "FrontWheel",
+      "RearWheel",
+      "MainFrameAndBody",
+      "SteeringAssembly",
+      "FendersAndLuggage",
+      "FuelTank",
+      "SeatAndSideCovers",
+      "PowertrainVisual"
+    ],
+    "assembly_pivots_m": {
+      "FrontWheel": [
+        0,
+        0.345,
+        0.818
+      ],
+      "RearWheel": [
+        0,
+        0.345,
+        -0.852
+      ],
+      "MainFrameAndBody": [
+        0,
+        0,
+        0
+      ],
+      "SteeringAssembly": [
+        0,
+        1.02,
+        0.848
+      ],
+      "FendersAndLuggage": [
+        0,
+        0,
+        0
+      ],
+      "FuelTank": [
+        0,
+        0,
+        0
+      ],
+      "SeatAndSideCovers": [
+        0,
+        0,
+        0
+      ],
+      "PowertrainVisual": [
+        0,
+        0,
+        0
+      ]
+    },
+    "vertices": 10340,
+    "faces": 8110
+  },
+  {
+    "folder": "Vierh_V6",
+    "name": "Vierh V-6",
+    "source_extent_meters": [
+      1.069,
+      1.427,
+      2.44
+    ],
+    "expected_import_extent_studs": [
+      3.82,
+      5.1,
+      8.72
+    ],
+    "export_scale": 3.5714285714,
+    "source_mesh_objects": 236,
+    "export_mesh_objects": 8,
+    "assemblies": [
+      "FrontWheel",
+      "RearWheel",
+      "MainFrameAndBody",
+      "SteeringAssembly",
+      "FendersAndLuggage",
+      "FuelTank",
+      "SeatAndSideCovers",
+      "PowertrainVisual"
+    ],
+    "assembly_pivots_m": {
+      "FrontWheel": [
+        0,
+        0.355,
+        0.843
+      ],
+      "RearWheel": [
+        0,
+        0.355,
+        -0.877
+      ],
+      "MainFrameAndBody": [
+        0,
+        0,
+        0
+      ],
+      "SteeringAssembly": [
+        0,
+        1.02,
+        0.873
+      ],
+      "FendersAndLuggage": [
+        0,
+        0,
+        0
+      ],
+      "FuelTank": [
+        0,
+        0,
+        0
+      ],
+      "SeatAndSideCovers": [
+        0,
+        0,
+        0
+      ],
+      "PowertrainVisual": [
+        0,
+        0,
+        0
+      ]
+    },
+    "vertices": 9514,
+    "faces": 7248
+  },
+  {
+    "folder": "Karp_K2",
+    "name": "Karp K-2",
+    "source_extent_meters": [
+      1.069,
+      1.427,
+      2.498
+    ],
+    "expected_import_extent_studs": [
+      3.82,
+      5.1,
+      8.92
+    ],
+    "export_scale": 3.5714285714,
+    "source_mesh_objects": 246,
+    "export_mesh_objects": 8,
+    "assemblies": [
+      "FrontWheel",
+      "RearWheel",
+      "MainFrameAndBody",
+      "SteeringAssembly",
+      "FendersAndLuggage",
+      "FuelTank",
+      "SeatAndSideCovers",
+      "PowertrainVisual"
+    ],
+    "assembly_pivots_m": {
+      "FrontWheel": [
+        0,
+        0.365,
+        0.862
+      ],
+      "RearWheel": [
+        0,
+        0.365,
+        -0.898
+      ],
+      "MainFrameAndBody": [
+        0,
+        0,
+        0
+      ],
+      "SteeringAssembly": [
+        0,
+        1.02,
+        0.892
+      ],
+      "FendersAndLuggage": [
+        0,
+        0,
+        0
+      ],
+      "FuelTank": [
+        0,
+        0,
+        0
+      ],
+      "SeatAndSideCovers": [
+        0,
+        0,
+        0
+      ],
+      "PowertrainVisual": [
+        0,
+        0,
+        0
+      ]
+    },
+    "vertices": 10372,
+    "faces": 8156
+  },
+  {
+    "folder": "Misk_M112",
+    "name": "Misk M-112",
+    "source_extent_meters": [
+      1.069,
+      1.427,
+      2.655
+    ],
+    "expected_import_extent_studs": [
+      3.82,
+      5.1,
+      9.48
+    ],
+    "export_scale": 3.5714285714,
+    "source_mesh_objects": 243,
+    "export_mesh_objects": 8,
+    "assemblies": [
+      "FrontWheel",
+      "RearWheel",
+      "MainFrameAndBody",
+      "SteeringAssembly",
+      "FendersAndLuggage",
+      "FuelTank",
+      "SeatAndSideCovers",
+      "PowertrainVisual"
+    ],
+    "assembly_pivots_m": {
+      "FrontWheel": [
+        0,
+        0.385,
+        0.921
+      ],
+      "RearWheel": [
+        0,
+        0.385,
+        -0.959
+      ],
+      "MainFrameAndBody": [
+        0,
+        0,
+        0
+      ],
+      "SteeringAssembly": [
+        0,
+        1.02,
+        0.951
+      ],
+      "FendersAndLuggage": [
+        0,
+        0,
+        0
+      ],
+      "FuelTank": [
+        0,
+        0,
+        0
+      ],
+      "SeatAndSideCovers": [
+        0,
+        0,
+        0
+      ],
+      "PowertrainVisual": [
+        0,
+        0,
+        0
+      ]
+    },
+    "vertices": 11048,
+    "faces": 8756
+  },
+  {
+    "folder": "Kolhoz_K3M",
+    "name": "Kolhoz K-3M",
+    "source_extent_meters": [
+      1.069,
+      1.427,
+      2.703
+    ],
+    "expected_import_extent_studs": [
+      3.82,
+      5.1,
+      9.65
+    ],
+    "export_scale": 3.5714285714,
+    "source_mesh_objects": 235,
+    "export_mesh_objects": 8,
+    "assemblies": [
+      "FrontWheel",
+      "RearWheel",
+      "MainFrameAndBody",
+      "SteeringAssembly",
+      "FendersAndLuggage",
+      "FuelTank",
+      "SeatAndSideCovers",
+      "PowertrainVisual"
+    ],
+    "assembly_pivots_m": {
+      "FrontWheel": [
+        0,
+        0.395,
+        0.936
+      ],
+      "RearWheel": [
+        0,
+        0.395,
+        -0.974
+      ],
+      "MainFrameAndBody": [
+        0,
+        0,
+        0
+      ],
+      "SteeringAssembly": [
+        0,
+        1.02,
+        0.966
+      ],
+      "FendersAndLuggage": [
+        0,
+        0,
+        0
+      ],
+      "FuelTank": [
+        0,
+        0,
+        0
+      ],
+      "SeatAndSideCovers": [
+        0,
+        0,
+        0
+      ],
+      "PowertrainVisual": [
+        0,
+        0,
+        0
+      ]
+    },
+    "vertices": 10888,
+    "faces": 8668
+  },
+  {
+    "folder": "Pish_Planeta302",
+    "name": "Pish Planeta-3.02",
+    "source_extent_meters": [
+      1.069,
+      1.427,
+      2.771
+    ],
+    "expected_import_extent_studs": [
+      3.82,
+      5.1,
+      9.9
+    ],
+    "export_scale": 3.5714285714,
+    "source_mesh_objects": 237,
+    "export_mesh_objects": 8,
+    "assemblies": [
+      "FrontWheel",
+      "RearWheel",
+      "MainFrameAndBody",
+      "SteeringAssembly",
+      "FendersAndLuggage",
+      "FuelTank",
+      "SeatAndSideCovers",
+      "PowertrainVisual"
+    ],
+    "assembly_pivots_m": {
+      "FrontWheel": [
+        0,
+        0.405,
+        0.96
+      ],
+      "RearWheel": [
+        0,
+        0.405,
+        -1.0
+      ],
+      "MainFrameAndBody": [
+        0,
+        0,
+        0
+      ],
+      "SteeringAssembly": [
+        0,
+        1.02,
+        0.99
+      ],
+      "FendersAndLuggage": [
+        0,
+        0,
+        0
+      ],
+      "FuelTank": [
+        0,
+        0,
+        0
+      ],
+      "SeatAndSideCovers": [
+        0,
+        0,
+        0
+      ],
+      "PowertrainVisual": [
+        0,
+        0,
+        0
+      ]
+    },
+    "vertices": 10998,
+    "faces": 8682
+  },
+  {
+    "folder": "Pish_Jupiter302",
+    "name": "Pish Jupiter-3.02",
+    "source_extent_meters": [
+      1.069,
+      1.427,
+      2.791
+    ],
+    "expected_import_extent_studs": [
+      3.82,
+      5.1,
+      9.97
+    ],
+    "export_scale": 3.5714285714,
+    "source_mesh_objects": 252,
+    "export_mesh_objects": 8,
+    "assemblies": [
+      "FrontWheel",
+      "RearWheel",
+      "MainFrameAndBody",
+      "SteeringAssembly",
+      "FendersAndLuggage",
+      "FuelTank",
+      "SeatAndSideCovers",
+      "PowertrainVisual"
+    ],
+    "assembly_pivots_m": {
+      "FrontWheel": [
+        0,
+        0.405,
+        0.97
+      ],
+      "RearWheel": [
+        0,
+        0.405,
+        -1.01
+      ],
+      "MainFrameAndBody": [
+        0,
+        0,
+        0
+      ],
+      "SteeringAssembly": [
+        0,
+        1.02,
+        1.0
+      ],
+      "FendersAndLuggage": [
+        0,
+        0,
+        0
+      ],
+      "FuelTank": [
+        0,
+        0,
+        0
+      ],
+      "SeatAndSideCovers": [
+        0,
+        0,
+        0
+      ],
+      "PowertrainVisual": [
+        0,
+        0,
+        0
+      ]
+    },
+    "vertices": 11678,
+    "faces": 9106
+  },
+  {
+    "folder": "Javo_350Type634",
+    "name": "Javo 350 Type 634",
+    "source_extent_meters": [
+      1.069,
+      1.427,
+      2.801
+    ],
+    "expected_import_extent_studs": [
+      3.82,
+      5.1,
+      10.0
+    ],
+    "export_scale": 3.5714285714,
+    "source_mesh_objects": 252,
+    "export_mesh_objects": 8,
+    "assemblies": [
+      "FrontWheel",
+      "RearWheel",
+      "MainFrameAndBody",
+      "SteeringAssembly",
+      "FendersAndLuggage",
+      "FuelTank",
+      "SeatAndSideCovers",
+      "PowertrainVisual"
+    ],
+    "assembly_pivots_m": {
+      "FrontWheel": [
+        0,
+        0.405,
+        0.975
+      ],
+      "RearWheel": [
+        0,
+        0.405,
+        -1.015
+      ],
+      "MainFrameAndBody": [
+        0,
+        0,
+        0
+      ],
+      "SteeringAssembly": [
+        0,
+        1.02,
+        1.005
+      ],
+      "FendersAndLuggage": [
+        0,
+        0,
+        0
+      ],
+      "FuelTank": [
+        0,
+        0,
+        0
+      ],
+      "SeatAndSideCovers": [
+        0,
+        0,
+        0
+      ],
+      "PowertrainVisual": [
+        0,
+        0,
+        0
+      ]
+    },
+    "vertices": 12254,
+    "faces": 9708
+  },
+  {
+    "folder": "Yar_Y6736",
+    "name": "Yar Y-67/36",
+    "source_extent_meters": [
+      1.82,
+      1.427,
+      2.865
+    ],
+    "expected_import_extent_studs": [
+      6.5,
+      5.1,
+      10.23
+    ],
+    "export_scale": 3.5714285714,
+    "source_mesh_objects": 282,
+    "export_mesh_objects": 10,
+    "assemblies": [
+      "FrontWheel",
+      "RearWheel",
+      "MainFrameAndBody",
+      "SteeringAssembly",
+      "FendersAndLuggage",
+      "FuelTank",
+      "SeatAndSideCovers",
+      "PowertrainVisual",
+      "SidecarBody",
+      "SidecarWheel"
+    ],
+    "assembly_pivots_m": {
+      "FrontWheel": [
+        0,
+        0.435,
+        0.98
+      ],
+      "RearWheel": [
+        0,
+        0.435,
+        -1.02
+      ],
+      "MainFrameAndBody": [
+        0,
+        0,
+        0
+      ],
+      "SteeringAssembly": [
+        0,
+        1.02,
+        1.01
+      ],
+      "FendersAndLuggage": [
+        0,
+        0,
+        0
+      ],
+      "FuelTank": [
+        0,
+        0,
+        0
+      ],
+      "SeatAndSideCovers": [
+        0,
+        0,
+        0
+      ],
+      "PowertrainVisual": [
+        0,
+        0,
+        0
+      ],
+      "SidecarBody": [
+        0,
+        0,
+        0
+      ],
+      "SidecarWheel": [
+        0.82,
+        0.388,
+        -0.4
+      ]
+    },
+    "vertices": 13902,
+    "faces": 11198
+  },
+  {
+    "folder": "Dipper_D16",
+    "name": "Dipper D-16",
+    "source_extent_meters": [
+      1.837,
+      1.427,
+      2.905
+    ],
+    "expected_import_extent_studs": [
+      6.56,
+      5.1,
+      10.38
+    ],
+    "export_scale": 3.5714285714,
+    "source_mesh_objects": 283,
+    "export_mesh_objects": 10,
+    "assemblies": [
+      "FrontWheel",
+      "RearWheel",
+      "MainFrameAndBody",
+      "SteeringAssembly",
+      "FendersAndLuggage",
+      "FuelTank",
+      "SeatAndSideCovers",
+      "PowertrainVisual",
+      "SidecarBody",
+      "SidecarWheel"
+    ],
+    "assembly_pivots_m": {
+      "FrontWheel": [
+        0,
+        0.435,
+        1.0
+      ],
+      "RearWheel": [
+        0,
+        0.435,
+        -1.04
+      ],
+      "MainFrameAndBody": [
+        0,
+        0,
+        0
+      ],
+      "SteeringAssembly": [
+        0,
+        1.02,
+        1.03
+      ],
+      "FendersAndLuggage": [
+        0,
+        0,
+        0
+      ],
+      "FuelTank": [
+        0,
+        0,
+        0
+      ],
+      "SeatAndSideCovers": [
+        0,
+        0,
+        0
+      ],
+      "PowertrainVisual": [
+        0,
+        0,
+        0
+      ],
+      "SidecarBody": [
+        0,
+        0,
+        0
+      ],
+      "SidecarWheel": [
+        0.82,
+        0.388,
+        -0.4
+      ]
+    },
+    "vertices": 14022,
+    "faces": 11276
+  }
+]

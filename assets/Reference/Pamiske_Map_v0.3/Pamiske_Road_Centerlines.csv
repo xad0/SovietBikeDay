@@ -1,0 +1,109 @@
+road_id,road_name,road_class,width_studs,point_index,x_studs,z_studs,design_grade_y_studs
+R1,Regional paved road,regional_asphalt,26,1,-5120,-1180,114.3985366821289
+R1,Regional paved road,regional_asphalt,26,2,-4550,-1090,122.96564483642578
+R1,Regional paved road,regional_asphalt,26,3,-3970,-930,132.98162841796875
+R1,Regional paved road,regional_asphalt,26,4,-3360,-760,124.83370208740234
+R1,Regional paved road,regional_asphalt,26,5,-2780,-590,128.06427001953125
+R1,Regional paved road,regional_asphalt,26,6,-2180,-400,118.29281616210938
+R1,Regional paved road,regional_asphalt,26,7,-1600,-180,117.82616424560547
+R1,Regional paved road,regional_asphalt,26,8,-1000,80,111.98517608642578
+R1,Regional paved road,regional_asphalt,26,9,-420,330,115.59321594238281
+R1,Regional paved road,regional_asphalt,26,10,180,580,119.47661590576172
+R1,Regional paved road,regional_asphalt,26,11,780,850,125.16022491455078
+R1,Regional paved road,regional_asphalt,26,12,1390,1160,115.07600402832031
+R1,Regional paved road,regional_asphalt,26,13,2010,1530,119.90008544921875
+R1,Regional paved road,regional_asphalt,26,14,2630,2040,114.86933135986328
+R1,Regional paved road,regional_asphalt,26,15,3270,2600,118.87664794921875
+R1,Regional paved road,regional_asphalt,26,16,3920,3140,114.58535766601562
+R1,Regional paved road,regional_asphalt,26,17,4550,3550,108.55382537841797
+R1,Regional paved road,regional_asphalt,26,18,5120,3790,115.88914489746094
+R2,Pamiškė village street,village_asphalt,17,1,-3380,180,117.68866729736328
+R2,Pamiškė village street,village_asphalt,17,2,-3020,440,118.83590698242188
+R2,Pamiškė village street,village_asphalt,17,3,-2600,700,115.1346664428711
+R2,Pamiškė village street,village_asphalt,17,4,-2150,850,107.27230834960938
+R2,Pamiškė village street,village_asphalt,17,5,-1690,850,119.685791015625
+R2,Pamiškė village street,village_asphalt,17,6,-1250,680,109.2352294921875
+R2,Pamiškė village street,village_asphalt,17,7,-880,390,114.17111206054688
+R2,Pamiškė village street,village_asphalt,17,8,-560,80,118.91207885742188
+R2,Pamiškė village street,village_asphalt,17,9,-260,-220,125.31029510498047
+R3,Garage cooperative service road,service_asphalt,14,1,-420,330,115.59321594238281
+R3,Garage cooperative service road,service_asphalt,14,2,-170,0,128.22019958496094
+R3,Garage cooperative service road,service_asphalt,14,3,120,-340,122.5631103515625
+R3,Garage cooperative service road,service_asphalt,14,4,400,-720,115.78717803955078
+R3,Garage cooperative service road,service_asphalt,14,5,680,-1130,109.13877868652344
+R3,Garage cooperative service road,service_asphalt,14,6,960,-1480,136.3985137939453
+R3,Garage cooperative service road,service_asphalt,14,7,1250,-1750,138.2402801513672
+R4,Lake and sawmill road,gravel,11,1,2630,2040,114.86933135986328
+R4,Lake and sawmill road,gravel,11,2,2960,2370,125.66252899169922
+R4,Lake and sawmill road,gravel,11,3,3350,2660,121.19050598144531
+R4,Lake and sawmill road,gravel,11,4,3710,3030,124.67498779296875
+R4,Lake and sawmill road,gravel,11,5,4050,3420,95.31072998046875
+R5,Farm lane,gravel,10,1,1390,1160,115.07600402832031
+R5,Farm lane,gravel,10,2,1880,830,123.67398071289062
+R5,Farm lane,gravel,10,3,2360,390,114.01924896240234
+R5,Farm lane,gravel,10,4,2800,-160,109.39912414550781
+R5,Farm lane,gravel,10,5,3290,-840,118.99872589111328
+R5,Farm lane,gravel,10,6,3740,-1540,130.77174377441406
+R5,Farm lane,gravel,10,7,4220,-2210,130.42047119140625
+R5,Farm lane,gravel,10,8,4720,-2700,129.0198211669922
+R6,West workshop lane,gravel,10,1,-3970,-930,132.98162841796875
+R6,West workshop lane,gravel,10,2,-4180,-1420,119.0267562866211
+R6,West workshop lane,gravel,10,3,-4320,-1970,116.76914978027344
+R6,West workshop lane,gravel,10,4,-4410,-2510,137.5148162841797
+R6,West workshop lane,gravel,10,5,-4680,-3070,135.29779052734375
+R7,Northern forest lane,gravel,9,1,-3020,440,118.83590698242188
+R7,Northern forest lane,gravel,9,2,-3310,1010,125.88611602783203
+R7,Northern forest lane,gravel,9,3,-3190,1640,121.93351745605469
+R7,Northern forest lane,gravel,9,4,-2820,2210,118.06159973144531
+R7,Northern forest lane,gravel,9,5,-2200,2670,123.69306945800781
+R7,Northern forest lane,gravel,9,6,-1430,3020,146.20494079589844
+R7,Northern forest lane,gravel,9,7,-600,3270,144.442626953125
+R7,Northern forest lane,gravel,9,8,260,3280,139.15980529785156
+R8,East field access,gravel,9,1,2010,1530,119.90008544921875
+R8,East field access,gravel,9,2,2580,1280,119.63904571533203
+R8,East field access,gravel,9,3,3160,1120,126.74174499511719
+R8,East field access,gravel,9,4,3790,1280,121.17432403564453
+R8,East field access,gravel,9,5,4390,1660,129.61505126953125
+R8,East field access,gravel,9,6,5010,2050,137.21571350097656
+R9,Southern forest service road,gravel,8,1,120,-340,122.5631103515625
+R9,Southern forest service road,gravel,8,2,280,-900,111.16492462158203
+R9,Southern forest service road,gravel,8,3,540,-1500,135.4763946533203
+R9,Southern forest service road,gravel,8,4,420,-2160,147.57273864746094
+R9,Southern forest service road,gravel,8,5,120,-2790,121.9591293334961
+R9,Southern forest service road,gravel,8,6,260,-3420,119.44977569580078
+R10,West agricultural connector,gravel,8,1,-5120,-1180,114.3985366821289
+R10,West agricultural connector,gravel,8,2,-4930,-620,115.22186279296875
+R10,West agricultural connector,gravel,8,3,-4750,40,122.41869354248047
+R10,West agricultural connector,gravel,8,4,-4400,620,127.03185272216797
+R10,West agricultural connector,gravel,8,5,-3930,1100,125.40209197998047
+R11,Northern settlement connector,village_asphalt,13,1,-2150,850,107.27230834960938
+R11,Northern settlement connector,village_asphalt,13,2,-1860,1370,117.54564666748047
+R11,Northern settlement connector,village_asphalt,13,3,-1450,1760,118.95380401611328
+R11,Northern settlement connector,village_asphalt,13,4,-930,1970,132.82403564453125
+R11,Northern settlement connector,village_asphalt,13,5,-380,1920,119.14110565185547
+R11,Northern settlement connector,village_asphalt,13,6,160,1690,114.77542877197266
+R11,Northern settlement connector,village_asphalt,13,7,620,1400,121.3135757446289
+R12,Timber yard access,service_asphalt,12,1,620,1400,121.3135757446289
+R12,Timber yard access,service_asphalt,12,2,1040,1610,129.97854614257812
+R12,Timber yard access,service_asphalt,12,3,1500,1770,127.34578704833984
+R12,Timber yard access,service_asphalt,12,4,1990,1780,129.0169677734375
+R12,Timber yard access,service_asphalt,12,5,2460,1590,117.89518737792969
+R13,Eastern rural loop,gravel,9,1,3920,3140,114.58535766601562
+R13,Eastern rural loop,gravel,9,2,4620,2820,124.39175415039062
+R13,Eastern rural loop,gravel,9,3,4930,2230,138.03173828125
+R13,Eastern rural loop,gravel,9,4,4780,1650,124.5162353515625
+R13,Eastern rural loop,gravel,9,5,4390,1120,137.12562561035156
+R13,Eastern rural loop,gravel,9,6,3790,760,118.44527435302734
+R13,Eastern rural loop,gravel,9,7,3160,620,118.6738052368164
+R14,Southern village connector,gravel,9,1,-880,390,114.17111206054688
+R14,Southern village connector,gravel,9,2,-1290,-120,116.93058013916016
+R14,Southern village connector,gravel,9,3,-1780,-650,115.89569091796875
+R14,Southern village connector,gravel,9,4,-2220,-1210,119.21979522705078
+R14,Southern village connector,gravel,9,5,-2470,-1860,131.9795379638672
+R14,Southern village connector,gravel,9,6,-2610,-2480,149.4726104736328
+R15,Farm and southern hamlet link,gravel,8,1,1250,-1750,138.2402801513672
+R15,Farm and southern hamlet link,gravel,8,2,1850,-2250,155.12277221679688
+R15,Farm and southern hamlet link,gravel,8,3,2520,-2670,140.23646545410156
+R15,Farm and southern hamlet link,gravel,8,4,3220,-3000,119.4558334350586
+R15,Farm and southern hamlet link,gravel,8,5,3910,-3210,122.69613647460938
+R15,Farm and southern hamlet link,gravel,8,6,4600,-3380,120.01235961914062

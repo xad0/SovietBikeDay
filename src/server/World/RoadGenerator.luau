@@ -1,0 +1,309 @@
+--!strict
+-- RoadGenerator.luau
+-- Procedural road generator and preview system for Pamiškė District v0.3.
+-- Generates terrain-conforming road ribbons, intersections, and non-destructive preview guides.
+-- Adheres strictly to Pamiškė v0.3 specifications.
+
+local Workspace = game:GetService("Workspace")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local RoadNetworkData = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("World"):WaitForChild("RoadNetworkData"))
+
+local RoadGenerator = {}
+
+local FOLDER_NAME = "PamiskeRoads"
+local PREVIEW_FOLDER_NAME = "PamiskeRoadPreview"
+
+export type GenerationOptions = {
+    useTerrainRaycast: boolean?,
+    segmentLengthStuds: number?,
+    generateShoulders: boolean?,
+    createCollision: boolean?,
+    castShadows: boolean?,
+    verticalOffsetStuds: number?,
+    roadIds: { string }?,
+}
+
+local DEFAULT_OPTIONS: GenerationOptions = {
+    useTerrainRaycast = true,
+    segmentLengthStuds = 20,
+    generateShoulders = true,
+    createCollision = true,
+    castShadows = false,
+    verticalOffsetStuds = 0.05, -- slight lift above terrain to avoid z-fighting
+}
+
+local function getOrCreateFolder(name: string): Folder
+    local existing = Workspace:FindFirstChild(name)
+    if existing and existing:IsA("Folder") then
+        return existing
+    end
+    local folder = Instance.new("Folder")
+    folder.Name = name
+    folder.Parent = Workspace
+    return folder
+end
+
+-- Safely clears previous generated roads
+function RoadGenerator.clear()
+    local folder = Workspace:FindFirstChild(FOLDER_NAME)
+    if folder then
+        folder:Destroy()
+    end
+    local previewFolder = Workspace:FindFirstChild(PREVIEW_FOLDER_NAME)
+    if previewFolder then
+        previewFolder:Destroy()
+    end
+end
+
+-- Validates network integrity, slopes, and intersection alignments
+function RoadGenerator.validateNetwork(): { [string]: any }
+    local roads = RoadNetworkData.getAllRoads()
+    local intersections = RoadNetworkData.findIntersections()
+    local results = {
+        totalRoads = 0,
+        totalWaypoints = 0,
+        totalNetworkLengthStuds = 0,
+        intersectionsFound = #intersections,
+        maxSlopePercent = 0,
+        maxSlopeSegment = "",
+        roadsSummary = {} :: { [string]: { name: string, class: string, waypoints: number, length: number, maxSlope: number } },
+    }
+
+    for rid, r in pairs(roads) do
+        results.totalRoads += 1
+        results.totalWaypoints += #r.points
+        local rLen = 0
+        local rMaxSlope = 0
+        for i = 1, #r.points - 1 do
+            local p1 = r.points[i]
+            local p2 = r.points[i + 1]
+            local dx = p2.X - p1.X
+            local dz = p2.Z - p1.Z
+            local dy = p2.Y - p1.Y
+            local horiz = math.sqrt(dx * dx + dz * dz)
+            local dist3D = math.sqrt(dx * dx + dz * dz + dy * dy)
+            rLen += dist3D
+            if horiz > 0 then
+                local slope = (math.abs(dy) / horiz) * 100
+                if slope > rMaxSlope then
+                    rMaxSlope = slope
+                end
+                if slope > results.maxSlopePercent then
+                    results.maxSlopePercent = slope
+                    results.maxSlopeSegment = string.format("%s pts %d-%d (%.2f%%)", rid, i, i + 1, slope)
+                end
+            end
+        end
+        results.totalNetworkLengthStuds += rLen
+        results.roadsSummary[rid] = {
+            name = r.name,
+            class = r.class,
+            waypoints = #r.points,
+            length = math.round(rLen),
+            maxSlope = math.round(rMaxSlope * 100) / 100,
+        }
+    end
+
+    print(string.format("[Pamiškė RoadNetwork] Validated %d roads, %d waypoints, %.1f studs (~%.2f km) total length.",
+        results.totalRoads, results.totalWaypoints, results.totalNetworkLengthStuds, (results.totalNetworkLengthStuds * 0.28) / 1000))
+    print(string.format("[Pamiškė RoadNetwork] Found %d shared intersections. Max gradient: %.2f%% (%s)",
+        results.intersectionsFound, results.maxSlopePercent, results.maxSlopeSegment))
+
+    return results
+end
+
+-- Creates non-destructive waypoint previews and road guide lines
+function RoadGenerator.preview()
+    local previewFolder = getOrCreateFolder(PREVIEW_FOLDER_NAME)
+    previewFolder:ClearAllChildren()
+
+    local roads = RoadNetworkData.getAllRoads()
+    local roadCount = 0
+    for rid, r in pairs(roads) do
+        roadCount += 1
+        local roadFolder = Instance.new("Folder")
+        roadFolder.Name = rid .. "_" .. r.class
+        roadFolder.Parent = previewFolder
+
+        for idx, pt in ipairs(r.points) do
+            local marker = Instance.new("Part")
+            marker.Name = string.format("WP_%d", idx)
+            marker.Size = Vector3.new(3, 1, 3)
+            marker.CFrame = CFrame.new(pt)
+            marker.Anchored = true
+            marker.CanCollide = false
+            marker.CanTouch = false
+            marker.CanQuery = false
+            marker.CastShadow = false
+            marker.Material = Enum.Material.Neon
+            marker.Color = (idx == 1 or idx == #r.points) and Color3.fromRGB(255, 60, 60) or Color3.fromRGB(60, 180, 255)
+            marker.Parent = roadFolder
+
+            local bill = Instance.new("BillboardGui")
+            bill.Size = UDim2.fromOffset(120, 36)
+            bill.StudsOffset = Vector3.new(0, 3, 0)
+            bill.AlwaysOnTop = true
+            bill.MaxDistance = 600
+            bill.Parent = marker
+
+            local label = Instance.new("TextLabel")
+            label.Size = UDim2.fromScale(1, 1)
+            label.BackgroundTransparency = 0.5
+            label.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+            label.TextColor3 = Color3.fromRGB(255, 255, 255)
+            label.TextScaled = true
+            label.Text = string.format("%s [%d]\nY=%.1f", rid, idx, pt.Y)
+            label.Parent = bill
+
+            if idx < #r.points then
+                local nextPt = r.points[idx + 1]
+                local beamPart = Instance.new("Part")
+                beamPart.Name = string.format("Guide_%d_%d", idx, idx + 1)
+                local mid = (pt + nextPt) * 0.5
+                local diff = nextPt - pt
+                beamPart.Size = Vector3.new(r.width * 0.5, 0.2, diff.Magnitude)
+                beamPart.CFrame = CFrame.lookAt(mid, nextPt)
+                beamPart.Anchored = true
+                beamPart.CanCollide = false
+                beamPart.CanTouch = false
+                beamPart.CanQuery = false
+                beamPart.Transparency = 0.6
+                beamPart.Color = Color3.fromRGB(220, 200, 150)
+                beamPart.Material = Enum.Material.SmoothPlastic
+                beamPart.Parent = roadFolder
+            end
+        end
+    end
+
+    print(string.format("[Pamiškė] Road preview generated with %d roads in Workspace.%s", roadCount, PREVIEW_FOLDER_NAME))
+end
+
+-- Builds actual terrain-conforming road ribbons
+function RoadGenerator.generateGeometry(customOptions: GenerationOptions?): Folder
+    local options: GenerationOptions = {}
+    for k, v in pairs(DEFAULT_OPTIONS) do
+        (options :: any)[k] = v
+    end
+    if customOptions then
+        for k, v in pairs(customOptions) do
+            (options :: any)[k] = v
+        end
+    end
+
+    local folder = getOrCreateFolder(FOLDER_NAME)
+    folder:ClearAllChildren()
+
+    local rayParams = RaycastParams.new()
+    rayParams.FilterType = Enum.RaycastFilterType.Include
+    rayParams.FilterDescendantsInstances = { Workspace.Terrain }
+    rayParams.IgnoreWater = true
+
+    local roads = RoadNetworkData.getAllRoads()
+    local selectedRoadIds = options.roadIds
+
+    for rid, r in pairs(roads) do
+        if selectedRoadIds and not table.find(selectedRoadIds, rid) then
+            continue
+        end
+        local profile = RoadNetworkData.getClassProfile(r.class)
+        local roadFolder = Instance.new("Folder")
+        roadFolder.Name = rid .. "_" .. r.class
+        roadFolder.Parent = folder
+
+        local pts = r.points
+        local numSegments = #pts - 1
+
+        for segIdx = 1, numSegments do
+            local p1 = pts[segIdx]
+            local p2 = pts[segIdx + 1]
+            local segDist = (p2 - p1).Magnitude
+            local numSub = math.max(1, math.round(segDist / (options.segmentLengthStuds or 20)))
+
+            for sub = 0, numSub - 1 do
+                local tA = sub / numSub
+                local tB = (sub + 1) / numSub
+
+                local posA, tanA = RoadNetworkData.evaluateSegment(rid, segIdx, tA)
+                local posB, tanB = RoadNetworkData.evaluateSegment(rid, segIdx, tB)
+
+                -- Sample terrain height if requested and terrain exists
+                if options.useTerrainRaycast and Workspace.Terrain then
+					local rayA = Workspace:Raycast(Vector3.new(posA.X, 512, posA.Z), Vector3.new(0, -1024, 0), rayParams)
+                    if rayA then
+                        posA = Vector3.new(posA.X, rayA.Position.Y + (options.verticalOffsetStuds or 0.05), posA.Z)
+                    end
+					local rayB = Workspace:Raycast(Vector3.new(posB.X, 512, posB.Z), Vector3.new(0, -1024, 0), rayParams)
+                    if rayB then
+                        posB = Vector3.new(posB.X, rayB.Position.Y + (options.verticalOffsetStuds or 0.05), posB.Z)
+                    end
+                end
+
+                local center = (posA + posB) * 0.5
+                local delta = posB - posA
+                local length = delta.Magnitude
+
+                if length > 0.01 then
+                    local look = delta.Unit
+                    local up = Vector3.new(0, 1, 0)
+                    local right = look:Cross(up).Unit
+
+                    -- 1. Main road surface
+                    local roadPart = Instance.new("Part")
+                    roadPart.Name = string.format("%s_Seg_%d_%d", rid, segIdx, sub)
+                    roadPart.Size = Vector3.new(r.width, 0.4, length)
+                    roadPart.CFrame = CFrame.fromMatrix(center, right, up, -look)
+                    roadPart.Anchored = true
+                    roadPart.CanCollide = options.createCollision ~= false
+                    roadPart.CanTouch = false
+                    roadPart.CanQuery = true
+                    roadPart.CastShadow = options.castShadows == true
+                    roadPart.Material = profile.material
+                    roadPart.Color = profile.color
+                    roadPart.Parent = roadFolder
+
+                    -- 2. Optional shoulders
+                    if options.generateShoulders and profile.shoulderWidthStuds > 0 then
+                        local shW = profile.shoulderWidthStuds
+                        local shDrop = profile.shoulderDropStuds
+
+                        -- Left shoulder
+                        local leftOffset = -right * (r.width * 0.5 + shW * 0.5) - Vector3.new(0, shDrop, 0)
+                        local leftSh = Instance.new("Part")
+                        leftSh.Name = "Shoulder_L"
+                        leftSh.Size = Vector3.new(shW, 0.35, length)
+                        leftSh.CFrame = CFrame.fromMatrix(center + leftOffset, right, up, -look)
+                        leftSh.Anchored = true
+                        leftSh.CanCollide = options.createCollision ~= false
+                        leftSh.CanTouch = false
+                        leftSh.CanQuery = true
+                        leftSh.CastShadow = false
+                        leftSh.Material = profile.shoulderMaterial
+                        leftSh.Color = profile.shoulderColor
+                        leftSh.Parent = roadFolder
+
+                        -- Right shoulder
+                        local rightOffset = right * (r.width * 0.5 + shW * 0.5) - Vector3.new(0, shDrop, 0)
+                        local rightSh = Instance.new("Part")
+                        rightSh.Name = "Shoulder_R"
+                        rightSh.Size = Vector3.new(shW, 0.35, length)
+                        rightSh.CFrame = CFrame.fromMatrix(center + rightOffset, right, up, -look)
+                        rightSh.Anchored = true
+                        rightSh.CanCollide = options.createCollision ~= false
+                        rightSh.CanTouch = false
+                        rightSh.CanQuery = true
+                        rightSh.CastShadow = false
+                        rightSh.Material = profile.shoulderMaterial
+                        rightSh.Color = profile.shoulderColor
+                        rightSh.Parent = roadFolder
+                    end
+                end
+            end
+        end
+    end
+
+    print(string.format("[Pamiškė] Road geometry generation complete in Workspace.%s", FOLDER_NAME))
+    return folder
+end
+
+return table.freeze(RoadGenerator)

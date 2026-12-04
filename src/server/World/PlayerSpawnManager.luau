@@ -1,0 +1,206 @@
+--!strict
+-- Loads player characters at the surveyed Pamiškė village entrance.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local RoadNetworkData = require(Shared:WaitForChild("World"):WaitForChild("RoadNetworkData"))
+
+local PlayerSpawnManager = {}
+
+local SPAWN_FOLDER_NAME = "PamiskePlayerSpawn"
+local ROAD_ID = "R2"
+local ROAD_POINT_INDEX = 4
+local SPAWN_OFFSET_STUDS = 38
+local spawnLocation: SpawnLocation? = nil
+local spawnCFrame = CFrame.identity
+local vehicleSpawnCFrame = CFrame.identity
+local isStarted = false
+local loadingPlayers: { [Player]: boolean } = {}
+
+-- Obtains the target spawn position along Road R2 point 4
+local function getVillageSpawn(): (Vector3, Vector3)
+	local road = RoadNetworkData.getRoad(ROAD_ID)
+	assert(road and road.points[ROAD_POINT_INDEX + 1], "Village spawn road data is missing")
+	local point = road.points[ROAD_POINT_INDEX]
+	local nextPoint = road.points[ROAD_POINT_INDEX + 1]
+	local tangent = Vector3.new(nextPoint.X - point.X, 0, nextPoint.Z - point.Z).Unit
+	local roadside = Vector3.new(-tangent.Z, 0, tangent.X)
+	local position = Vector3.new(point.X, 0, point.Z) + roadside * SPAWN_OFFSET_STUDS
+	return position, tangent
+end
+
+-- Raycasts vertically from sky to abyss to find exact terrain elevation
+local function findGroundY(position: Vector3): number?
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { Workspace.Terrain }
+	params.IgnoreWater = true
+
+	-- Cast downwards from Y = 1000 down through Y = -1000
+	local result = Workspace:Raycast(
+		Vector3.new(position.X, 1000, position.Z),
+		Vector3.new(0, -2000, 0),
+		params
+	)
+	if result then
+		return result.Position.Y
+	end
+
+	-- Secondary probe in small perimeter if exact coordinate missed
+	for _, offset in ipairs({
+		Vector2.new(2, 0),
+		Vector2.new(-2, 0),
+		Vector2.new(0, 2),
+		Vector2.new(0, -2),
+	}) do
+		local altResult = Workspace:Raycast(
+			Vector3.new(position.X + offset.X, 1000, position.Z + offset.Y),
+			Vector3.new(0, -2000, 0),
+			params
+		)
+		if altResult then
+			return altResult.Position.Y
+		end
+	end
+
+	return nil
+end
+
+local function prepareSpawn(): (Vector3, number)
+	local position, tangent = getVillageSpawn()
+	local groundY = findGroundY(position)
+
+	if not groundY then
+		error(string.format(
+			"[PlayerSpawnManager] Fatal: Terrain surface not detected at village spawn (%.1f, %.1f). Refusing unsafe elevation fallback.",
+			position.X, position.Z
+		))
+	end
+
+	local folder = Workspace:FindFirstChild(SPAWN_FOLDER_NAME)
+	if folder then
+		folder:Destroy()
+	end
+	folder = Instance.new("Folder")
+	folder.Name = SPAWN_FOLDER_NAME
+	folder.Parent = Workspace
+
+	-- Firm ground-level spawn plate with collision enabled
+	local point = Instance.new("SpawnLocation")
+	point.Name = "VillageSpawn"
+	point.Size = Vector3.new(12, 1, 12)
+	-- Position center so bottom touches groundY and top is groundY + 1, supporting player above terrain
+	point.Position = Vector3.new(position.X, groundY + 0.5, position.Z)
+	point.Transparency = 1
+	point.Anchored = true
+	point.CanCollide = true -- Solid floor prevents clipping into terrain
+	point.CanTouch = false
+	point.Neutral = true
+	point.Duration = 0
+	point.Parent = folder
+	spawnLocation = point
+
+	-- Position character safely above the pad (HumanoidRootPart at ground + 4.5 studs)
+	local spawnPos = Vector3.new(position.X, groundY + 4.5, position.Z)
+	spawnCFrame = CFrame.lookAt(spawnPos, spawnPos + tangent)
+
+	return position, groundY
+end
+
+local function loadAtVillage(player: Player)
+	if player.Parent ~= Players or loadingPlayers[player] then
+		return
+	end
+	local target = spawnLocation
+	if not target then
+		return
+	end
+	loadingPlayers[player] = true
+	player.RespawnLocation = target
+
+	local ok, failure = pcall(function()
+		player:LoadCharacter()
+	end)
+
+	if not ok then
+		loadingPlayers[player] = nil
+		warn(string.format("[PlayerSpawnManager] Could not load %s: %s", player.Name, tostring(failure)))
+		if player.Parent == Players then
+			task.delay(1, loadAtVillage, player)
+		end
+		return
+	end
+
+	local character = player.Character
+	if character then
+		local root = character:WaitForChild("HumanoidRootPart", 5) :: BasePart?
+		if root then
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.AssemblyAngularVelocity = Vector3.zero
+		end
+		character:PivotTo(spawnCFrame)
+
+		local humanoid = character:WaitForChild("Humanoid", 5) :: Humanoid?
+		local respawnTriggered = false
+		local function onCharacterEnd()
+			if respawnTriggered then return end
+			respawnTriggered = true
+			task.delay(Players.RespawnTime, function()
+				if player.Parent == Players then
+					loadAtVillage(player)
+				end
+			end)
+		end
+
+		if humanoid then
+			humanoid.Died:Once(onCharacterEnd)
+		end
+		character.Destroying:Once(onCharacterEnd)
+	end
+
+	loadingPlayers[player] = nil
+end
+
+function PlayerSpawnManager.start(): CFrame
+	if isStarted then
+		return vehicleSpawnCFrame
+	end
+
+	local position, groundY = prepareSpawn()
+
+	local road = RoadNetworkData.getRoad(ROAD_ID)
+	assert(road, "Village spawn road data is missing")
+	local point = road.points[ROAD_POINT_INDEX]
+	local nextPoint = road.points[ROAD_POINT_INDEX + 1]
+	local tangent = Vector3.new(nextPoint.X - point.X, 0, nextPoint.Z - point.Z).Unit
+	local roadside = Vector3.new(-tangent.Z, 0, tangent.X)
+	local parkedPosition = position + roadside * 10
+	local vehicleGroundY = findGroundY(parkedPosition)
+	if not vehicleGroundY then
+		error(string.format(
+			"[PlayerSpawnManager] Terrain surface not detected at vehicle spawn (%.1f, %.1f). Refusing unsafe elevation fallback.",
+			parkedPosition.X, parkedPosition.Z
+		))
+	end
+	local vehiclePosition = Vector3.new(parkedPosition.X, vehicleGroundY + 1.5, parkedPosition.Z)
+	vehicleSpawnCFrame = CFrame.lookAt(vehiclePosition, vehiclePosition - tangent)
+
+	-- Only disable Roblox's automatic loading after both surveyed spawn locations are valid.
+	isStarted = true
+	Players.CharacterAutoLoads = false
+	Players.PlayerAdded:Connect(function(player)
+		task.spawn(loadAtVillage, player)
+	end)
+	for _, player in ipairs(Players:GetPlayers()) do
+		task.spawn(loadAtVillage, player)
+	end
+
+	print(string.format("[PlayerSpawnManager] Village spawn prepared at (%.1f, %.1f, %.1f).", position.X, groundY, position.Z))
+
+	return vehicleSpawnCFrame
+end
+
+return table.freeze(PlayerSpawnManager)
