@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local EngineModel = require(ReplicatedStorage.Shared.Simulation.EngineModel)
+local Suspension = require(ReplicatedStorage.Shared.Simulation.Suspension)
 local Units = require(ReplicatedStorage.Shared.Simulation.Units)
 local VehicleRoster = require(ReplicatedStorage.Shared.VehicleDefinitions.VehicleRoster)
 
@@ -52,6 +53,11 @@ local maxYawRate = 1.7 -- radians per second at low speed
 local kilometersPerHourPerStudPerSecond = 0.28 * 3.6
 local wheelRadiusUnits = 0.775
 local wheelBaseUnits = 3.5
+
+-- Suspension geometry, in unscaled vehicle space.
+local forkAxis = Vector3.new(0, 0.8, -0.35).Unit -- from the front axle up the fork tubes
+local swingarmPivot = Vector3.new(0, 0.17, -0.36)
+local swingarmLength = 1.39
 
 -- Size of the vehicle being built. createVehicle sets it and never yields.
 local buildScale = 1.4
@@ -252,7 +258,7 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 		Enum.PartType.Ball
 	)
 	forkLower.Transparency = 1
-	weldTo(steeringHead, forkLower)
+	makeJoint("FrontSuspensionJoint", steeringHead, forkLower)
 
 	local swingarmOffset = Vector3.new(0, 0.42, -0.5)
 	local swingarm = makePart(
@@ -265,9 +271,34 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 		Enum.PartType.Ball
 	)
 	swingarm.Transparency = 1
-	weldTo(root, swingarm)
+	makeJoint("RearSuspensionJoint", root, swingarm)
+	-- Telescopic shocks: the body hangs from the frame, the rod rides on the swingarm.
 	for _, side in ipairs({-1, 1}) do
-		makeBeam(model, root, "RearShock", Vector3.new(side * 0.25, 1.35, -1.0), Vector3.new(side * 0.25, -0.07, -1.35), 0.055, chrome, Enum.Material.Metal)
+		local top = Vector3.new(side * 0.27, 1.35, -1.0)
+		local bottom = Vector3.new(side * 0.27, -0.07, -1.35)
+		makeBeam(model, root, "ShockBody", top, top:Lerp(bottom, 0.5), 0.07, chrome, Enum.Material.Metal)
+		makeBeam(model, swingarm, "ShockRod", bottom, bottom:Lerp(top, 0.65), 0.04, silver, Enum.Material.Metal)
+		local upper = Instance.new("Attachment")
+		upper.Name = "ShockTop"
+		upper.Position = top * buildScale
+		upper.Parent = root
+		local lower = Instance.new("Attachment")
+		lower.Name = "ShockBottom"
+		lower.Position = swingarm.CFrame:PointToObjectSpace(root.CFrame:PointToWorldSpace(bottom * buildScale))
+		lower.Parent = swingarm
+		-- Zero force: it only draws a coil that squashes and stretches with the wheel.
+		local coil = Instance.new("SpringConstraint")
+		coil.Name = "ShockCoil"
+		coil.Attachment0 = upper
+		coil.Attachment1 = lower
+		coil.Stiffness = 0
+		coil.Damping = 0
+		coil.Visible = true
+		coil.Coils = 9
+		coil.Radius = 0.11 * buildScale
+		coil.Thickness = 0.035 * buildScale
+		coil.Color = BrickColor.new("Black")
+		coil.Parent = root
 	end
 
 	local function addWheel(
@@ -745,21 +776,14 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 
 	-- Finishing details shared by every model
 	for _, side in ipairs({ -1, 1 }) do
-		for coil = 0, 5 do
-			local top = Vector3.new(side * 0.25, 1.35, -1.0)
-			local bottom = Vector3.new(side * 0.25, -0.07, -1.35)
-			local centre = top:Lerp(bottom, 0.12 + coil * 0.08)
-			local axis = (bottom - top).Unit
-			makeBeam(model, root, "ShockSpring", centre - axis * 0.025, centre + axis * 0.025, 0.1, black, Enum.Material.Metal)
-		end
 		makeBeam(model, steeringHead, "ForkCover", Vector3.new(side * 0.197, 0.34, -0.2), Vector3.new(side * 0.197, -0.1, -0.07), 0.095, paint, Enum.Material.SmoothPlastic)
 		makeLocalPart(model, root, "TankBadge", Vector3.new(0.05, 0.14, 0.34), CFrame.new(side * (spec.tank.X / 2 - 0.015), 1.54, 0.12), chrome, Enum.Material.Metal, Enum.PartType.Ball)
 		makeBeam(model, root, "GrabRail", Vector3.new(side * 0.34, 1.36, -1.35), Vector3.new(side * 0.27, 1.46, -1.78), 0.03, chrome, Enum.Material.Metal)
 	end
 	makeBeam(model, root, "GrabRailBack", Vector3.new(-0.27, 1.46, -1.78), Vector3.new(0.27, 1.46, -1.78), 0.03, chrome, Enum.Material.Metal)
 	makeBeam(model, root, "TankStripe", Vector3.new(0, 1.47 + spec.tank.Y / 2 - 0.015, 0.45), Vector3.new(0, 1.47 + spec.tank.Y / 2 - 0.015, -0.4), 0.03, trim, Enum.Material.SmoothPlastic)
-	makeBeam(model, root, "Chain", Vector3.new(0.26, 0.44, -0.3), Vector3.new(0.26, -0.08, -1.75), 0.028, black, Enum.Material.Metal)
-	makeBeam(model, root, "Chain", Vector3.new(0.26, 0.2, -0.3), Vector3.new(0.26, -0.37, -1.75), 0.028, black, Enum.Material.Metal)
+	makeBeam(model, swingarm, "Chain", Vector3.new(0.26, 0.44, -0.3), Vector3.new(0.26, -0.08, -1.75), 0.028, black, Enum.Material.Metal)
+	makeBeam(model, swingarm, "Chain", Vector3.new(0.26, 0.2, -0.3), Vector3.new(0.26, -0.37, -1.75), 0.028, black, Enum.Material.Metal)
 	makeLocalPart(model, steeringHead, "HeadlightRim", Vector3.new(0.05, 0.43, 0.43), CFrame.new(0, 0.25, 0.31) * CFrame.Angles(0, -math.pi / 2, 0), chrome, Enum.Material.Metal, if spec.squareLamp then Enum.PartType.Block else Enum.PartType.Cylinder)
 	makeLocalPart(model, steeringHead, "Speedometer", Vector3.new(0.08, 0.2, 0.2), CFrame.new(0, 0.52, 0.08) * CFrame.Angles(0, 0, math.pi / 2), black, Enum.Material.Metal, Enum.PartType.Cylinder)
 
@@ -841,6 +865,16 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 	local frontWheelBase = frontWheelJoint.C0
 	local rearWheelBase = rearWheelJoint.C0
 	local steerPosition = 0
+	local setup = Suspension.setups[spec.category]
+	local frontSuspension = vehicle:FindFirstChild("FrontSuspensionJoint", true) :: Motor6D
+	local rearSuspension = root:FindFirstChild("RearSuspensionJoint") :: Motor6D
+	local frontSuspensionBase = frontSuspension.C0
+	local rearSuspensionBase = rearSuspension.C0
+	local dive, diveVelocity = 0, 0
+	local frontTravel, frontTravelVelocity = 0, 0
+	local rearTravel, rearTravelVelocity = 0, 0
+	local sideTravel, sideTravelVelocity = 0, 0
+	local lastSpeed = 0
 	local wheelAngle = 0
 	local roll = 0
 	local automatic = false
@@ -947,7 +981,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		local flatForward = Vector3.new(math.sin(targetYaw), 0, math.cos(targetYaw))
 		local function groundHeight(along: number): number?
 			local origin = root.Position + flatForward * along + Vector3.new(0, 2, 0)
-			local hit = Workspace:Raycast(origin, Vector3.new(0, -6, 0), groundParams)
+			local hit = Workspace:Raycast(origin, Vector3.new(0, -8, 0), groundParams)
 			return if hit then hit.Position.Y else nil
 		end
 		local frontHeight = groundHeight(wheelBaseStuds / 2)
@@ -1037,27 +1071,66 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		-- Lean into corners, more the faster the bike goes.
 		local targetRoll = if spec.sidecar then 0 else steerPosition * math.clamp(speed / 40, -1, 1) * math.rad(22)
 		roll += (targetRoll - roll) * math.min(deltaTime * 6, 1)
-		balance.CFrame = CFrame.fromOrientation(pitch, targetYaw, roll)
+		-- Weight transfer: the nose dives under braking and lifts under power.
+		local longitudinal = if occupant then math.clamp((speed - lastSpeed) / deltaTime, -35, 25) else 0
+		lastSpeed = speed
+		dive, diveVelocity = Suspension.step(
+			dive, diveVelocity, math.clamp(-longitudinal * setup.divePerAcceleration, -0.05, 0.085), 0,
+			setup.frequency, setup.damping, deltaTime
+		)
+		balance.CFrame = CFrame.fromOrientation(pitch + dive, targetYaw, roll)
 
 		local newForward = Vector3.new(math.sin(targetYaw), 0, math.cos(targetYaw))
 		local vertical = velocity.Y
 		if frontHeight and rearHeight then
-			-- The script carries the bike at wheel height, so it rolls over kerbs and bumps.
+			-- The body rides on springs above the average height of the two contact patches.
 			local rideHeight = (frontHeight + rearHeight) / 2 + spec.scale
 			local gap = rideHeight - root.Position.Y
 			-- Far above the ground means a jump: leave that to gravity.
 			if gap > -1.2 then
-				vertical = math.clamp(gap * 14, -18, 18) - math.tan(pitch) * speed
+				local slopeVelocity = -math.tan(pitch) * speed
+				local _, sprung = Suspension.step(
+					root.Position.Y, vertical, rideHeight, slopeVelocity,
+					setup.frequency, setup.damping, deltaTime
+				)
+				-- Physics applies gravity after this; the springs already carry the weight.
+				vertical = sprung + Workspace.Gravity * deltaTime
+				-- Bottomed out: the stops are far stiffer than the spring.
+				if gap > setup.bumpTravel * spec.scale then
+					vertical = math.max(vertical, slopeVelocity + (gap - setup.bumpTravel * spec.scale) * 18)
+				end
+				vertical = math.clamp(vertical, -40, 22)
 			end
 		end
 		root.AssemblyLinearVelocity = newForward * speed + Vector3.new(0, vertical, 0)
 
 		steeringJoint.C0 = steeringBase * CFrame.Angles(0, -math.rad(steerPosition * maxSteerDegrees), 0)
+		-- Each wheel follows its own patch of ground, within the travel of its springs.
+		local function wheelTravel(offset: Vector3): number
+			local nominal = root.CFrame:PointToWorldSpace(offset * spec.scale)
+			local hit = Workspace:Raycast(nominal + Vector3.new(0, 2, 0), Vector3.new(0, -5, 0), groundParams)
+			local wanted = if hit then hit.Position.Y - nominal.Y else -math.huge
+			return math.clamp(wanted, -setup.droopTravel * spec.scale, setup.bumpTravel * spec.scale)
+		end
+		-- Wheels are light, so their springs are quicker than the body's.
+		local function follow(position: number, speedNow: number, target: number): (number, number)
+			return Suspension.step(position, speedNow, target, 0, setup.frequency * 3.2, 0.65, deltaTime)
+		end
+		frontTravel, frontTravelVelocity = follow(frontTravel, frontTravelVelocity, wheelTravel(Vector3.new(0, -1, 1.75)))
+		rearTravel, rearTravelVelocity = follow(rearTravel, rearTravelVelocity, wheelTravel(Vector3.new(0, -1, -1.75)))
+		frontSuspension.C0 = frontSuspensionBase + forkAxis * (frontTravel / forkAxis.Y)
+		local pivot = swingarmPivot * spec.scale
+		rearSuspension.C0 = CFrame.new(pivot)
+			* CFrame.Angles(rearTravel / (swingarmLength * spec.scale), 0, 0)
+			* CFrame.new(-pivot)
+			* rearSuspensionBase
+
 		wheelAngle = (wheelAngle + speed / wheelRadiusStuds * deltaTime) % (math.pi * 2)
 		frontWheelJoint.C0 = frontWheelBase * CFrame.Angles(wheelAngle, 0, 0)
 		rearWheelJoint.C0 = rearWheelBase * CFrame.Angles(wheelAngle, 0, 0)
 		if sidecarJoint then
-			sidecarJoint.C0 = sidecarBase * CFrame.Angles(wheelAngle, 0, 0)
+			sideTravel, sideTravelVelocity = follow(sideTravel, sideTravelVelocity, wheelTravel(Vector3.new(-2.35, -1, -1.25)))
+			sidecarJoint.C0 = (sidecarBase + Vector3.new(0, sideTravel, 0)) * CFrame.Angles(wheelAngle, 0, 0)
 		end
 
 		vehicle:SetAttribute("EngineRunning", state.running)
