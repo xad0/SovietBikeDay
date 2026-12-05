@@ -242,7 +242,7 @@ print("[SovietBikeDay] RPM limiter test passed.")
 print("[SovietBikeDay] Engine stall test passed.")
 
 local WorldBootstrap = require(script.World.WorldBootstrap)
-local vehicleSpawnCFrame = WorldBootstrap.start()
+WorldBootstrap.start()
 
 local DeltaRuntime = require(script.Vehicles.DeltaRuntime)
-DeltaRuntime.start(vehicleSpawnCFrame)
+DeltaRuntime.start()

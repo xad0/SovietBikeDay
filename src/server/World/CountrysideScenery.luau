@@ -605,7 +605,7 @@ local function woods(folder)
 	return count
 end
 
--- ---------------------------------------------------------------- layout
+-- ---------------------------------------------------------------- bike day upgrades
 
 local function place(roadId, segment, t, side, offset, radius, builder)
 	local cf = roadside(roadId, segment, t, side, offset, radius)
@@ -613,6 +613,264 @@ local function place(roadId, segment, t, side, offset, radius, builder)
 		builder(cf)
 	end
 end
+
+-- Free spot beside a road for features that follow the ground piece by piece.
+local function openSpot(roadId, segment, t, side, offset, radius)
+	local road = RoadNetworkData.getRoad(roadId)
+	if not road then
+		return nil
+	end
+	segment = math.clamp(segment, 1, #road.points - 1)
+	for attempt = 0, 19 do
+		local position, tangent = RoadNetworkData.evaluateSegment(roadId, segment, math.clamp(t + ((attempt % 5) - 2) * 0.18, 0, 1))
+		local flat = Vector3.new(tangent.X, 0, tangent.Z).Unit
+		local across = Vector3.new(-flat.Z, 0, flat.X) * (if attempt % 10 < 5 then side else -side)
+		local spot = position + across * (road.width / 2 + offset + radius + math.floor(attempt / 10) * 30)
+		if isClear(spot.X, spot.Z, radius) then
+			local y = groundAt(spot.X, spot.Z)
+			if y then
+				table.insert(occupied, { x = spot.X, z = spot.Z, radius = radius })
+				local origin = Vector3.new(spot.X, y, spot.Z)
+				return CFrame.lookAt(origin, origin - across)
+			end
+		end
+	end
+	warn(string.format("[Scenery] No open ground beside %s segment %d", roadId, segment))
+	return nil
+end
+
+-- The frame moved onto the ground under (x, z) of cf, keeping cf's heading.
+local function snap(cf, x, z)
+	local position = (cf * CFrame.new(x, 0, z)).Position
+	local y = groundAt(position.X, position.Z)
+	if not y then
+		return nil
+	end
+	return CFrame.new(position.X, y, position.Z) * cf.Rotation
+end
+
+local FLAG_COLOURS = { rgb(190, 58, 44), rgb(214, 175, 48), rgb(62, 108, 70), rgb(225, 220, 200) }
+
+-- Banner arch over the village street and a meeting ground beside the spawn.
+local function bikeDayGrounds(folder)
+	local m = model(folder, "BikeDayGrounds")
+	local road = RoadNetworkData.getRoad("R2")
+	local position, tangent = RoadNetworkData.evaluateSegment("R2", 4, 0.14)
+	local flat = Vector3.new(tangent.X, 0, tangent.Z).Unit
+	local across = Vector3.new(-flat.Z, 0, flat.X)
+	local half = road.width / 2 + 4
+	local top = position.Y + 16
+	for _, side in ipairs({ -1, 1 }) do
+		local foot = position + across * side * half
+		local y = groundAt(foot.X, foot.Z) or position.Y
+		post(m, "ArchPost", top - y + 2, 1, CFrame.new(foot.X, (top + y) / 2, foot.Z), RED_BRICK, Enum.Material.Wood)
+	end
+	local centre = Vector3.new(position.X, top, position.Z)
+	local banner = part(m, "Banner", Vector3.new(half * 2, 3.6, 0.4), CFrame.lookAt(centre, centre + flat), rgb(160, 44, 36), Enum.Material.Fabric, false)
+	sign(banner, "SOVIET BIKE DAY", rgb(244, 232, 196))
+	sign(banner, "MOTOCIKLŲ ŠVENTĖ", rgb(244, 232, 196), Enum.NormalId.Back)
+	for index = 0, 14 do
+		local x = -half + index * half / 7
+		part(m, "Pennant", Vector3.new(0.8, 1, 0.1), CFrame.lookAt(centre, centre + flat) * CFrame.new(x, -2.4, 0) * CFrame.Angles(0, 0, math.pi / 4), FLAG_COLOURS[index % 4 + 1], Enum.Material.Fabric, false)
+	end
+
+	-- Stalls, benches, flags and a campfire along the far side of the spawn.
+	local here, heading = RoadNetworkData.evaluateSegment("R2", 4, 0.06)
+	local along = Vector3.new(heading.X, 0, heading.Z).Unit
+	local away = -Vector3.new(-along.Z, 0, along.X) -- the side clear of the northern road
+	local base = here + away * 40
+	local frame = CFrame.lookAt(base, base - away)
+	for index, x in ipairs({ -30, -10, 10, 30 }) do
+		local cf = snap(frame, x, 6)
+		if cf then
+			foundation(m, cf, 11, 6)
+			part(m, "Counter", Vector3.new(10, 3, 3), cf * CFrame.new(0, 1.5, 0), WOOD, Enum.Material.WoodPlanks)
+			for _, px in ipairs({ -4.8, 4.8 }) do
+				post(m, "StallPost", 9, 0.4, cf * CFrame.new(px, 4.5, 1), DARK_WOOD, Enum.Material.Wood)
+			end
+			part(m, "Awning", Vector3.new(12, 0.3, 7), cf * CFrame.new(0, 9, 0) * CFrame.Angles(math.rad(-8), 0, 0), FLAG_COLOURS[index], Enum.Material.Fabric, false)
+			local board = part(m, "StallSign", Vector3.new(8, 1.6, 0.2), cf * CFrame.new(0, 7.6, -3.4), rgb(225, 220, 200), Enum.Material.Wood, false)
+			sign(board, ({ "GIRA", "DALYS", "ŠAŠLYKAI", "BENZINAS" })[index], rgb(40, 36, 30))
+		end
+	end
+	for _, x in ipairs({ -40, -20, 20, 40 }) do
+		local cf = snap(frame, x, -4)
+		if cf then
+			post(m, "FlagPole", 18, 0.35, cf * CFrame.new(0, 9, 0), METAL, Enum.Material.Metal)
+			part(m, "Flag", Vector3.new(4, 2.4, 0.1), cf * CFrame.new(2.1, 16.6, 0), FLAG_COLOURS[(x // 20) % 4 + 1], Enum.Material.Fabric, false)
+			part(m, "Bench", Vector3.new(7, 0.5, 1.6), cf * CFrame.new(6, 1.4, 2), WOOD, Enum.Material.WoodPlanks)
+			for _, lx in ipairs({ 3.4, 8.6 }) do
+				part(m, "BenchLeg", Vector3.new(0.5, 2, 1.4), cf * CFrame.new(lx, 0.2, 2), METAL, Enum.Material.Metal)
+			end
+		end
+	end
+	local fire = snap(frame, 0, -6)
+	if fire then
+		for i = 0, 7 do
+			local angle = i * math.pi / 4
+			ball(m, "FireStone", Vector3.new(1.4, 1, 1.4), fire * CFrame.new(math.cos(angle) * 2.6, 0.3, math.sin(angle) * 2.6), CONCRETE, Enum.Material.Slate)
+		end
+		local embers = part(m, "Embers", Vector3.new(2.4, 0.4, 2.4), fire * CFrame.new(0, 0.3, 0), rgb(60, 40, 30), Enum.Material.Wood, false)
+		local flame = Instance.new("Fire")
+		flame.Size = 5
+		flame.Heat = 7
+		flame.Parent = embers
+	end
+end
+
+-- An oval dirt track marked with tyres and flags, with two jumps on each straight.
+local function motocross(folder, cf)
+	local m = model(folder, "Motocross")
+	local dirt = rgb(112, 90, 66)
+	for i = 0, 47 do
+		local angle = i / 48 * math.pi * 2
+		for _, size in ipairs({ 1, 0.58 }) do
+			local spot = snap(cf, math.cos(angle) * 80 * size, math.sin(angle) * 52 * size)
+			if spot then
+				local tyre = post(m, "Tyre", 1.2, 2.8, spot * CFrame.new(0, 0.5, 0), if i % 2 == 0 then rgb(32, 32, 30) else rgb(220, 214, 196), Enum.Material.Rubber)
+				tyre.Name = "Tyre"
+			end
+		end
+	end
+	for _, side in ipairs({ -1, 1 }) do
+		for _, x in ipairs({ -22, 22 }) do
+			local spot = snap(cf, x, side * 41)
+			if spot then
+				local turned = spot * CFrame.Angles(0, math.pi / 2, 0)
+				part(m, "TakeOff", Vector3.new(14, 2.6, 11), turned * CFrame.new(0, 1.1, -5.5), dirt, Enum.Material.Ground, true, "WedgePart")
+				part(m, "Landing", Vector3.new(14, 2.6, 11), turned * CFrame.new(0, 1.1, 5.5) * CFrame.Angles(0, math.pi, 0), dirt, Enum.Material.Ground, true, "WedgePart")
+			end
+		end
+	end
+	local gate = snap(cf, 0, -42)
+	if gate then
+		for _, z in ipairs({ -13, 13 }) do
+			post(m, "StartPost", 13, 0.8, gate * CFrame.new(0, 5.5, z), METAL, Enum.Material.Metal)
+		end
+		local board = part(m, "StartBoard", Vector3.new(0.4, 3, 27), gate * CFrame.new(0, 12, 0), rgb(160, 44, 36), Enum.Material.Metal, false)
+		sign(board, "STARTAS", rgb(244, 232, 196), Enum.NormalId.Right)
+		sign(board, "FINIŠAS", rgb(244, 232, 196), Enum.NormalId.Left)
+	end
+end
+
+local function busStop(folder, cf)
+	local m = model(folder, "BusStop")
+	foundation(m, cf, 13, 7)
+	part(m, "Back", Vector3.new(12, 8, 0.6), cf * CFrame.new(0, 4, 3), OCHRE, Enum.Material.Concrete)
+	for _, x in ipairs({ -6, 6 }) do
+		part(m, "SideWall", Vector3.new(0.6, 8, 6), cf * CFrame.new(x, 4, 0), MINT, Enum.Material.Concrete)
+	end
+	part(m, "Roof", Vector3.new(14, 0.8, 8), cf * CFrame.new(0, 8.4, -0.4), CONCRETE, Enum.Material.Concrete)
+	part(m, "Bench", Vector3.new(10, 0.5, 1.6), cf * CFrame.new(0, 2, 1.8), WOOD, Enum.Material.WoodPlanks)
+	local board = part(m, "Board", Vector3.new(7, 1.4, 0.2), cf * CFrame.new(0, 7, -4.5), rgb(230, 228, 218), Enum.Material.Metal, false)
+	sign(board, "AUTOBUSŲ STOTELĖ", rgb(26, 28, 30))
+end
+
+local function windmill(folder, cf)
+	local m = model(folder, "Windmill")
+	foundation(m, cf, 18, 18)
+	for tier = 0, 3 do
+		post(m, "Tower", 9, 17 - tier * 2.4, cf * CFrame.new(0, 4.5 + tier * 9, 0), DARK_WOOD, Enum.Material.WoodPlanks)
+	end
+	ball(m, "Cap", Vector3.new(11, 8, 11), cf * CFrame.new(0, 37, 0), ASBESTOS, Enum.Material.CorrodedMetal)
+	for i = 0, 3 do
+		local hub = cf * CFrame.new(0, 34, -7.5) * CFrame.Angles(0, 0, i * math.pi / 2 + math.pi / 4)
+		part(m, "Spar", Vector3.new(0.7, 22, 0.5), hub * CFrame.new(0, 11, 0), WOOD, Enum.Material.Wood, false)
+		part(m, "Sail", Vector3.new(4, 17, 0.2), hub * CFrame.new(2.2, 13, 0), WOOD, Enum.Material.WoodPlanks, false)
+	end
+end
+
+local function radioMast(folder, cf)
+	local m = model(folder, "RadioMast")
+	m.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
+	foundation(m, cf, 14, 14)
+	for tier = 0, 11 do
+		local colour = if tier % 2 == 0 then rgb(176, 60, 46) else rgb(220, 216, 204)
+		part(m, "Mast", Vector3.new(5 - tier * 0.32, 16, 5 - tier * 0.32), cf * CFrame.new(0, 8 + tier * 16, 0), colour, Enum.Material.Metal)
+	end
+	local beacon = ball(m, "Beacon", Vector3.new(3, 3, 3), cf * CFrame.new(0, 194, 0), rgb(220, 50, 40), Enum.Material.Neon, false)
+	local light = Instance.new("PointLight")
+	light.Color = beacon.Color
+	light.Range = 30
+	light.Parent = beacon
+end
+
+-- Rows of ripe grain or potato ridges that follow the ground.
+local function cropField(folder, cf, colour, height)
+	local m = model(folder, "Field")
+	for row = -7, 7 do
+		for column = -4, 4 do
+			local spot = snap(cf, column * 9, row * 6)
+			if spot then
+				part(m, "Crop", Vector3.new(8.6, height, 3), spot * CFrame.new(random:NextNumber(-0.4, 0.4), height / 2 - 0.4, 0), colour, Enum.Material.Grass, false)
+			end
+		end
+		task.wait()
+	end
+end
+
+-- Flowers, bushes and boulders in the verges of every road.
+local function verges(folder)
+	local m = model(folder, "Verges")
+	local petals = { rgb(228, 205, 64), rgb(226, 226, 216), rgb(92, 112, 186), rgb(182, 82, 96) }
+	local count = 0
+	for id, road in pairs(RoadNetworkData.getAllRoads()) do
+		for i = 1, #road.points - 1 do
+			local steps = math.floor((road.points[i + 1] - road.points[i]).Magnitude / 26)
+			for s = 1, steps do
+				local position, tangent = RoadNetworkData.evaluateSegment(id, i, s / (steps + 1))
+				local side = if random:NextNumber() < 0.5 then -1 else 1
+				local across = Vector3.new(-tangent.Z, 0, tangent.X).Unit * side
+				local spot = position + across * (road.width / 2 + random:NextNumber(5, 11))
+				local y = groundAt(spot.X, spot.Z)
+				if y and count < 700 and isClear(spot.X, spot.Z, 0) then
+					count += 1
+					local roll = random:NextNumber()
+					if roll < 0.55 then
+						local colour = petals[random:NextInteger(1, #petals)]
+						for _ = 1, 3 do
+							ball(m, "Flower", Vector3.new(0.6, 0.5, 0.6), CFrame.new(spot.X + random:NextNumber(-2, 2), y + 0.4, spot.Z + random:NextNumber(-2, 2)), colour, Enum.Material.Grass, false)
+						end
+					elseif roll < 0.85 then
+						ball(m, "Bush", Vector3.new(4, 2.6, 4) * random:NextNumber(0.7, 1.3), CFrame.new(spot.X, y + 0.6, spot.Z), rgb(78, 102, 58), Enum.Material.Grass, false)
+					else
+						ball(m, "Boulder", Vector3.new(3, 2, 2.6) * random:NextNumber(0.6, 1.5), CFrame.new(spot.X, y + 0.3, spot.Z), rgb(126, 122, 114), Enum.Material.Slate)
+					end
+					if count % 80 == 0 then
+						task.wait()
+					end
+				end
+			end
+		end
+	end
+end
+
+-- Landmarks claim their ground before homesteads and forests fill the rest.
+local function upgrades(folder)
+	bikeDayGrounds(folder)
+	local function open(roadId, segment, t, side, offset, radius, builder)
+		local cf = openSpot(roadId, segment, t, side, offset, radius)
+		if cf then
+			builder(cf)
+		end
+	end
+	open("R11", 2, 0.2, 1, 20, 90, function(cf) motocross(folder, cf) end)
+	open("R5", 4, 0.5, 1, 30, 90, function(cf) motocross(folder, cf) end)
+	open("R7", 2, 0.4, -1, 40, 16, function(cf) windmill(folder, cf) end)
+	open("R8", 3, 0.4, 1, 40, 16, function(cf) windmill(folder, cf) end)
+	open("R2", 8, 0.5, 1, 90, 14, function(cf) radioMast(folder, cf) end)
+	for _, spot in ipairs({ { "R2", 6 }, { "R1", 5 }, { "R5", 3 }, { "R7", 4 }, { "R11", 4 }, { "R6", 2 } }) do
+		place(spot[1], spot[2], 0.75, -1, 9, 9, function(cf) busStop(folder, cf) end)
+	end
+	local grain, potato = rgb(196, 170, 92), rgb(96, 116, 62)
+	for index, spot in ipairs({ { "R2", 1 }, { "R5", 2 }, { "R5", 6 }, { "R8", 2 }, { "R7", 5 }, { "R11", 5 } }) do
+		open(spot[1], spot[2], 0.5, -1, 16, 52, function(cf)
+			cropField(folder, cf, if index % 3 == 0 then potato else grain, if index % 3 == 0 then 1.2 else 2.4)
+		end)
+	end
+end
+
+-- ---------------------------------------------------------------- layout
 
 local function homesteads(folder)
 	local roads = RoadNetworkData.getAllRoads()
@@ -717,9 +975,11 @@ function CountrysideScenery.build()
 	place("R7", 3, 0.5, 1, 24, 18, function(cf) shopfront(folder, cf, "PARDUOTUVĖ", 26, MINT, "NorthShop") end)
 	place("R12", 2, 0.3, -1, 45, 52, function(cf) cowshed(folder, cf) end)
 
+	upgrades(folder)
 	local homes = homesteads(folder)
 	hayFields(folder)
 	local trees = forests(folder) + woods(folder)
+	verges(folder)
 	print(string.format("[Scenery] Countryside built with %d homesteads and %d trees.", homes, trees))
 end
 

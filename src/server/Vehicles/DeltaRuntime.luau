@@ -796,6 +796,7 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 end
 
 local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, controlRemote: RemoteEvent)
+	local connections: { RBXScriptConnection } = {}
 	local gears = makeGears(spec)
 	local wheelRadiusStuds = wheelRadiusUnits * spec.scale
 	local wheelBaseStuds = wheelBaseUnits * spec.scale
@@ -829,11 +830,11 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 	groundParams.FilterType = Enum.RaycastFilterType.Exclude
 	groundParams.RespectCanCollide = true
 
-	Players.PlayerRemoving:Connect(function(player)
+	connections[#connections + 1] = Players.PlayerRemoving:Connect(function(player)
 		lastCommand[player] = nil
 	end)
 
-	controlRemote.OnServerEvent:Connect(function(player, action, value)
+	;(connections :: any)[#connections + 1] = controlRemote.OnServerEvent:Connect(function(player, action, value)
 		local character = player.Character
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 		if not humanoid or seat.Occupant ~= humanoid then return end
@@ -894,7 +895,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		end
 	end)
 
-	RunService.Heartbeat:Connect(function(dt)
+	;(connections :: any)[#connections + 1] = RunService.Heartbeat:Connect(function(dt)
 		local occupant = seat.Occupant
 		local deltaTime = math.clamp(dt, 1 / 240, 1 / 20)
 		headlight.Enabled = occupant ~= nil and state.running
@@ -1029,37 +1030,152 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		vehicle:SetAttribute("SpeedKmh", math.floor(math.abs(speed) * kilometersPerHourPerStudPerSecond + 0.5))
 	end)
 
+	vehicle.Destroying:Once(function()
+		for _, connection in ipairs(connections) do
+			connection:Disconnect()
+		end
+		table.clear(connections)
+	end)
 end
 
--- Parks the roster in a row beside the village spawn, every front wheel toward the road.
-local function parkingFrame(spec: VehicleRoster.VehicleSpec, base: CFrame): CFrame
-	local along = base.ZVector
-	local away = Vector3.new(-along.Z, 0, along.X)
-	local position = base.Position + along * spec.slot + away * 4
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Include
-	params.FilterDescendantsInstances = { Workspace.Terrain }
-	params.IgnoreWater = true
-	local hit = Workspace:Raycast(Vector3.new(position.X, 1000, position.Z), Vector3.new(0, -2000, 0), params)
-	local groundY = if hit then hit.Position.Y else base.Position.Y - 1.5
-	local parked = Vector3.new(position.X, groundY + spec.scale + 0.15, position.Z)
-	return CFrame.lookAt(parked, parked + away)
+local SPAWN_COOLDOWN = 1.5
+-- Places tried around the player, as (right, forward) multiples of the vehicle scale.
+local spawnSpots = {
+	Vector2.new(5, 0), Vector2.new(-5, 0), Vector2.new(0, 7), Vector2.new(5, 6),
+	Vector2.new(-5, 6), Vector2.new(0, -7), Vector2.new(9, 0), Vector2.new(-9, 0),
+}
+
+local owned: { [Player]: Model } = {}
+local lastSpawn: { [Player]: number } = {}
+
+local function findSpec(id: any): VehicleRoster.VehicleSpec?
+	for _, spec in ipairs(VehicleRoster) do
+		if spec.id == id then
+			return spec
+		end
+	end
+	return nil
 end
 
-function DeltaRuntime.start(spawnCFrame: CFrame?)
+-- A clear, fairly level spot near the player, with the vehicle facing the way they face.
+local function findSpawnFrame(spec: VehicleRoster.VehicleSpec, root: BasePart): CFrame?
+	local look = root.CFrame.LookVector
+	local forward = Vector3.new(look.X, 0, look.Z)
+	forward = if forward.Magnitude > 0.05 then forward.Unit else Vector3.zAxis
+	local right = Vector3.new(-forward.Z, 0, forward.X)
+
+	local ignored: { Instance } = {}
+	for _, player in ipairs(Players:GetPlayers()) do
+		if player.Character then
+			table.insert(ignored, player.Character)
+		end
+		if owned[player] then
+			-- Their own old vehicle is about to be removed; other players' ones still block.
+			if player.Character == root.Parent then
+				table.insert(ignored, owned[player])
+			end
+		end
+	end
+	local ray = RaycastParams.new()
+	ray.FilterType = Enum.RaycastFilterType.Exclude
+	ray.FilterDescendantsInstances = ignored
+	ray.RespectCanCollide = true
+	local overlap = OverlapParams.new()
+	overlap.FilterType = Enum.RaycastFilterType.Exclude
+	overlap.FilterDescendantsInstances = { Workspace.Terrain, table.unpack(ignored) }
+	overlap.RespectCanCollide = true
+
+	for _, spot in ipairs(spawnSpots) do
+		local position = root.Position + (right * spot.X + forward * spot.Y) * spec.scale
+		local hit = Workspace:Raycast(position + Vector3.new(0, 6, 0), Vector3.new(0, -30, 0), ray)
+		if hit and hit.Normal.Y > 0.7 and math.abs(hit.Position.Y - root.Position.Y) < 8 then
+			local parked = Vector3.new(position.X, hit.Position.Y + spec.scale + 0.2, position.Z)
+			local frame = CFrame.lookAt(parked, parked - forward)
+			local width = if spec.sidecar then 4.6 else 1.6
+			local shift = if spec.sidecar then -1.1 else 0
+			local box = frame * CFrame.new(shift * spec.scale, 1.2 * spec.scale, 0)
+			if #Workspace:GetPartBoundsInBox(box, Vector3.new(width, 1.8, 5.2) * spec.scale, overlap) == 0 then
+				return frame
+			end
+		end
+	end
+	return nil
+end
+
+local function removeVehicle(player: Player)
+	local vehicle = owned[player]
+	owned[player] = nil
+	if vehicle then
+		local seat = vehicle:FindFirstChild("RiderSeat") :: VehicleSeat?
+		if seat and seat.Occupant then
+			seat.Occupant.Sit = false
+		end
+		vehicle:Destroy()
+	end
+end
+
+local function spawnFor(player: Player, id: any, controlRemote: RemoteEvent): (boolean, string)
+	local spec = findSpec(id)
+	if not spec then
+		return false, "Unknown vehicle."
+	end
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not humanoid or not root or humanoid.Health <= 0 then
+		return false, "Wait until you have respawned."
+	end
+	if os.clock() - (lastSpawn[player] or -SPAWN_COOLDOWN) < SPAWN_COOLDOWN then
+		return false, "One moment before the next one."
+	end
+	local frame = findSpawnFrame(spec, root)
+	if not frame then
+		return false, "No room here. Move to open ground."
+	end
+	lastSpawn[player] = os.clock()
+	removeVehicle(player)
+
+	local vehicle = createVehicle(spec, frame)
+	vehicle:SetAttribute("OwnerUserId", player.UserId)
+	owned[player] = vehicle
+	driveVehicle(spec, vehicle, controlRemote)
+	task.delay(0.25, function()
+		local seat = vehicle:FindFirstChild("RiderSeat") :: VehicleSeat?
+		if seat and vehicle.Parent and not seat.Occupant and humanoid.Parent and not humanoid.SeatPart then
+			seat:Sit(humanoid)
+		end
+	end)
+	return true, spec.name .. " is ready. Press F to start the engine."
+end
+
+local function getRemote(folder: Instance, name: string): RemoteEvent
+	local remote = (folder:FindFirstChild(name) or Instance.new("RemoteEvent")) :: RemoteEvent
+	remote.Name = name
+	remote.Parent = folder
+	return remote
+end
+
+function DeltaRuntime.start()
 	local remotes = ReplicatedStorage:FindFirstChild("Remotes") or Instance.new("Folder")
 	remotes.Name = "Remotes"
 	remotes.Parent = ReplicatedStorage
-	local controlRemote = (remotes:FindFirstChild("DeltaControl") or Instance.new("RemoteEvent")) :: RemoteEvent
-	controlRemote.Name = "DeltaControl"
-	controlRemote.Parent = remotes
+	local controlRemote = getRemote(remotes, "DeltaControl")
+	local garageRemote = getRemote(remotes, "Garage")
 
-	local base = spawnCFrame or CFrame.new(-20, 1, 110)
-	for _, spec in ipairs(VehicleRoster) do
-		driveVehicle(spec, createVehicle(spec, parkingFrame(spec, base)), controlRemote)
-	end
+	garageRemote.OnServerEvent:Connect(function(player, action, id)
+		if action == "spawn" then
+			garageRemote:FireClient(player, spawnFor(player, id, controlRemote))
+		elseif action == "remove" then
+			removeVehicle(player)
+			garageRemote:FireClient(player, true, "Vehicle put away.")
+		end
+	end)
+	Players.PlayerRemoving:Connect(function(player)
+		removeVehicle(player)
+		lastSpawn[player] = nil
+	end)
 
-	print(string.format("[SovietBikeDay] %d vehicles parked. Walk up and press E to mount.", #VehicleRoster))
+	print(string.format("[SovietBikeDay] Garage open with %d vehicles. Press M to choose one.", #VehicleRoster))
 end
 
 return table.freeze(DeltaRuntime)
