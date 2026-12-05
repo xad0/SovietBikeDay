@@ -280,18 +280,18 @@ local function kiosk(folder, cf)
 	part(m, "Counter", Vector3.new(7, 3.4, 0.3), cf * CFrame.new(0, 5, -4.1), GLASS, Enum.Material.Glass, false)
 	part(m, "Roof", Vector3.new(12, 0.7, 10), cf * CFrame.new(0, 9.4, -0.5), rgb(200, 196, 184), Enum.Material.Metal)
 	local board = part(m, "Board", Vector3.new(9, 1.6, 0.3), cf * CFrame.new(0, 8, -4.3), rgb(222, 214, 190), Enum.Material.Wood, false)
-	sign(board, "SPAUDA · LOTERIJA", rgb(120, 40, 34))
+	sign(board, "NEWS · LOTTERY", rgb(120, 40, 34))
 end
 
 local function petrolStation(folder, cf)
-	local m = model(folder, "Degaline")
+	local m = model(folder, "PetrolStation")
 	foundation(m, cf, 40, 30)
 	part(m, "Apron", Vector3.new(40, 0.3, 30), cf * CFrame.new(0, 0.3, 0), rgb(104, 100, 94), Enum.Material.Concrete)
 	for _, x in ipairs({ -12, 12 }) do
 		post(m, "Column", 13, 1.2, cf * CFrame.new(x, 6.5, -3), rgb(214, 208, 190), Enum.Material.Metal)
 	end
 	local canopy = part(m, "Canopy", Vector3.new(34, 2.4, 18), cf * CFrame.new(0, 14, -3), rgb(170, 52, 42), Enum.Material.Metal)
-	sign(canopy, "DEGALINĖ", rgb(240, 232, 204))
+	sign(canopy, "PETROL STATION", rgb(240, 232, 204))
 	for _, x in ipairs({ -6, 6 }) do
 		local pump = part(m, "Pump", Vector3.new(2.6, 6, 1.8), cf * CFrame.new(x, 3.4, -3), OCHRE, Enum.Material.CorrodedMetal)
 		sign(pump, if x < 0 then "A-76" else "A-93", rgb(40, 34, 28))
@@ -314,7 +314,7 @@ local function cowshed(folder, cf)
 		part(m, "Gate", Vector3.new(6, 8, 0.5), cf * CFrame.new(x, 4, -14.2), RUST, Enum.Material.CorrodedMetal, false)
 	end
 	local slogan = part(m, "Slogan", Vector3.new(30, 2.4, 0.3), cf * CFrame.new(-22, 10, -14.3), WHITE_BRICK, Enum.Material.Brick, false)
-	sign(slogan, "KOLŪKIS „AUŠRA“", rgb(142, 72, 62))
+	sign(slogan, "DAWN COLLECTIVE FARM", rgb(142, 72, 62))
 end
 
 local function waterTower(folder, cf)
@@ -669,7 +669,7 @@ local function bikeDayGrounds(folder)
 	local centre = Vector3.new(position.X, top, position.Z)
 	local banner = part(m, "Banner", Vector3.new(half * 2, 3.6, 0.4), CFrame.lookAt(centre, centre + flat), rgb(160, 44, 36), Enum.Material.Fabric, false)
 	sign(banner, "SOVIET BIKE DAY", rgb(244, 232, 196))
-	sign(banner, "MOTOCIKLŲ ŠVENTĖ", rgb(244, 232, 196), Enum.NormalId.Back)
+	sign(banner, "MOTORCYCLE FESTIVAL", rgb(244, 232, 196), Enum.NormalId.Back)
 	for index = 0, 14 do
 		local x = -half + index * half / 7
 		part(m, "Pennant", Vector3.new(0.8, 1, 0.1), CFrame.lookAt(centre, centre + flat) * CFrame.new(x, -2.4, 0) * CFrame.Angles(0, 0, math.pi / 4), FLAG_COLOURS[index % 4 + 1], Enum.Material.Fabric, false)
@@ -691,7 +691,7 @@ local function bikeDayGrounds(folder)
 			end
 			part(m, "Awning", Vector3.new(12, 0.3, 7), cf * CFrame.new(0, 9, 0) * CFrame.Angles(math.rad(-8), 0, 0), FLAG_COLOURS[index], Enum.Material.Fabric, false)
 			local board = part(m, "StallSign", Vector3.new(8, 1.6, 0.2), cf * CFrame.new(0, 7.6, -3.4), rgb(225, 220, 200), Enum.Material.Wood, false)
-			sign(board, ({ "GIRA", "DALYS", "ŠAŠLYKAI", "BENZINAS" })[index], rgb(40, 36, 30))
+			sign(board, ({ "KVASS", "PARTS", "KEBABS", "PETROL" })[index], rgb(40, 36, 30))
 		end
 	end
 	for _, x in ipairs({ -40, -20, 20, 40 }) do
@@ -749,8 +749,8 @@ local function motocross(folder, cf)
 			post(m, "StartPost", 13, 0.8, gate * CFrame.new(0, 5.5, z), METAL, Enum.Material.Metal)
 		end
 		local board = part(m, "StartBoard", Vector3.new(0.4, 3, 27), gate * CFrame.new(0, 12, 0), rgb(160, 44, 36), Enum.Material.Metal, false)
-		sign(board, "STARTAS", rgb(244, 232, 196), Enum.NormalId.Right)
-		sign(board, "FINIŠAS", rgb(244, 232, 196), Enum.NormalId.Left)
+		sign(board, "START", rgb(244, 232, 196), Enum.NormalId.Right)
+		sign(board, "FINISH", rgb(244, 232, 196), Enum.NormalId.Left)
 	end
 end
 
@@ -764,7 +764,7 @@ local function busStop(folder, cf)
 	part(m, "Roof", Vector3.new(14, 0.8, 8), cf * CFrame.new(0, 8.4, -0.4), CONCRETE, Enum.Material.Concrete)
 	part(m, "Bench", Vector3.new(10, 0.5, 1.6), cf * CFrame.new(0, 2, 1.8), WOOD, Enum.Material.WoodPlanks)
 	local board = part(m, "Board", Vector3.new(7, 1.4, 0.2), cf * CFrame.new(0, 7, -4.5), rgb(230, 228, 218), Enum.Material.Metal, false)
-	sign(board, "AUTOBUSŲ STOTELĖ", rgb(26, 28, 30))
+	sign(board, "BUS STOP", rgb(26, 28, 30))
 end
 
 local function windmill(folder, cf)
@@ -924,20 +924,20 @@ function CountrysideScenery.build()
 	place("R2", 4, 0.5, 1, 40, 42, function(cf) panelBlock(folder, cf, 5, "PanelBlockA") end)
 	place("R2", 5, 0.5, -1, 42, 42, function(cf) panelBlock(folder, cf, 4, "PanelBlockB") end)
 	place("R2", 3, 0.4, 1, 18, 10, function(cf) kiosk(folder, cf) end)
-	place("R2", 5, 0.2, 1, 30, 26, function(cf) shopfront(folder, cf, "KULTŪROS NAMAI", 44, OCHRE, "CultureHouse") end)
-	place("R2", 2, 0.5, -1, 26, 20, function(cf) shopfront(folder, cf, "PAŠTAS · TAUPOMASIS BANKAS", 30, MINT, "PostOffice") end)
-	place("R2", 6, 0.5, 1, 26, 20, function(cf) shopfront(folder, cf, "ALUS · BARAS", 28, RED_BRICK, "Bar") end)
+	place("R2", 5, 0.2, 1, 30, 26, function(cf) shopfront(folder, cf, "HOUSE OF CULTURE", 44, OCHRE, "CultureHouse") end)
+	place("R2", 2, 0.5, -1, 26, 20, function(cf) shopfront(folder, cf, "POST OFFICE · SAVINGS BANK", 30, MINT, "PostOffice") end)
+	place("R2", 6, 0.5, 1, 26, 20, function(cf) shopfront(folder, cf, "BEER BAR", 28, RED_BRICK, "Bar") end)
 	place("R2", 4, 0.9, -1, 60, 22, function(cf) chimney(folder, cf) end)
 	place("R2", 3, 0.8, -1, 30, 24, function(cf) garageRow(folder, cf, 4) end)
 	place("R2", 3, 0.6, 1, 8, 7, function(cf) milkStand(folder, cf) end)
 	place("R2", 1, 0.6, 1, 14, 6, function(cf) cross(folder, cf) end)
-	place("R2", 3, 0.1, -1, 8, 8, function(cf) roadSign(folder, cf, "PAMIŠKĖ") end)
+	place("R2", 3, 0.1, -1, 8, 8, function(cf) roadSign(folder, cf, "PAMISKE") end)
 
 	-- Garage cooperative
 	for _, spot in ipairs({ { 2, 0.5, 1 }, { 3, 0.5, -1 }, { 4, 0.5, 1 } }) do
 		place("R3", spot[1], spot[2], spot[3], 24, 36, function(cf) garageRow(folder, cf, 6) end)
 	end
-	place("R3", 2, 0.2, -1, 8, 8, function(cf) roadSign(folder, cf, "GARAŽŲ BENDRIJA") end)
+	place("R3", 2, 0.2, -1, 8, 8, function(cf) roadSign(folder, cf, "GARAGE COOPERATIVE") end)
 
 	-- Regional road, collective farm and landmarks
 	place("R1", 4, 0.5, 1, 28, 26, function(cf) petrolStation(folder, cf) end)
@@ -945,8 +945,8 @@ function CountrysideScenery.build()
 	place("R10", 2, 0.5, 1, 45, 52, function(cf) cowshed(folder, cf) end)
 	place("R2", 7, 0.5, -1, 70, 14, function(cf) waterTower(folder, cf) end)
 	place("R13", 2, 0.5, 1, 40, 14, function(cf) waterTower(folder, cf) end)
-	place("R1", 3, 0.2, -1, 8, 8, function(cf) roadSign(folder, cf, "PAMIŠKĖ 2 · VILNIUS 87") end)
-	place("R5", 1, 0.5, 1, 8, 8, function(cf) roadSign(folder, cf, "KOLŪKIS „AUŠRA“") end)
+	place("R1", 3, 0.2, -1, 8, 8, function(cf) roadSign(folder, cf, "PAMISKE 2 · VILNIUS 87") end)
+	place("R5", 1, 0.5, 1, 8, 8, function(cf) roadSign(folder, cf, "DAWN COLLECTIVE FARM") end)
 	for index, roadId in ipairs({ "R1", "R4", "R7", "R11", "R13", "R14", "R15" }) do
 		place(roadId, 2 + index % 3, 0.7, if index % 2 == 0 then 1 else -1, 10, 6, function(cf) cross(folder, cf) end)
 	end
@@ -970,10 +970,10 @@ function CountrysideScenery.build()
 
 	-- More village: church, school, flats and shops
 	place("R11", 2, 0.5, 1, 50, 44, function(cf) church(folder, cf) end)
-	place("R11", 3, 0.5, -1, 30, 28, function(cf) shopfront(folder, cf, "PAMIŠKĖS MOKYKLA", 52, WHITE_BRICK, "School") end)
+	place("R11", 3, 0.5, -1, 30, 28, function(cf) shopfront(folder, cf, "PAMISKE SCHOOL", 52, WHITE_BRICK, "School") end)
 	place("R2", 6, 0.2, -1, 48, 42, function(cf) panelBlock(folder, cf, 5, "PanelBlockC") end)
 	place("R11", 1, 0.5, -1, 48, 42, function(cf) panelBlock(folder, cf, 3, "PanelBlockD") end)
-	place("R7", 3, 0.5, 1, 24, 18, function(cf) shopfront(folder, cf, "PARDUOTUVĖ", 26, MINT, "NorthShop") end)
+	place("R7", 3, 0.5, 1, 24, 18, function(cf) shopfront(folder, cf, "SHOP", 26, MINT, "NorthShop") end)
 	place("R12", 2, 0.3, -1, 45, 52, function(cf) cowshed(folder, cf) end)
 
 	upgrades(folder)

@@ -626,7 +626,7 @@ function WorldBuilder.build()
     )
 
     makeBusStop(propsFolder, -325, 15)
-    makeSign(propsFolder, -850, -38, "PAMIŠKĖ")
+    makeSign(propsFolder, -850, -38, "PAMISKE")
 
     makeBench(propsFolder, -25, 165)
     makeBench(propsFolder, 55, 165)

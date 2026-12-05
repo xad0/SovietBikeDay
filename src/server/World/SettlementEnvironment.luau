@@ -119,7 +119,7 @@ function SettlementEnvironment.buildVillageLandmarks(parent: Instance)
 	local sLabel = Instance.new("TextLabel")
 	sLabel.Size = UDim2.fromScale(1, 1)
 	sLabel.BackgroundTransparency = 1
-	sLabel.Text = "🚌\nSTOTELĖ\nPAMIŠKĖ"
+	sLabel.Text = "🚌\nBUS STOP\nPAMISKE"
 	sLabel.TextColor3 = Color3.fromRGB(20, 25, 30)
 	sLabel.Font = Enum.Font.GothamBold
 	sLabel.TextScaled = true
@@ -128,7 +128,7 @@ function SettlementEnvironment.buildVillageLandmarks(parent: Instance)
 	-- Concrete roadside trash bin
 	createPart(stopModel, "TrashBin", Vector3.new(1.4, 2.2, 1.4), stopCFrame * CFrame.new(-8.5, 1.1, -2.5), Color3.fromRGB(120, 120, 115), Enum.Material.Concrete, true, Enum.PartType.Cylinder)
 
-	-- 2. Traditional Wooden Lithuanian Village Entrance Signpost ("PAMIŠKĖ" stogastulpis)
+	-- 2. Traditional Wooden Lithuanian Village Entrance Signpost ("PAMISKE" stogastulpis)
 	local signPos = Vector3.new(-2170, 0, 842)
 	local signGroundY = raycastTerrain(signPos.X, signPos.Z) or 128.5
 	local entranceModel = Instance.new("Model")
@@ -149,7 +149,7 @@ function SettlementEnvironment.buildVillageLandmarks(parent: Instance)
 	local bLabel = Instance.new("TextLabel")
 	bLabel.Size = UDim2.fromScale(1, 1)
 	bLabel.BackgroundTransparency = 1
-	bLabel.Text = "PAMIŠKĖ"
+	bLabel.Text = "PAMISKE"
 	bLabel.TextColor3 = Color3.fromRGB(45, 55, 45)
 	bLabel.Font = Enum.Font.GothamBold
 	bLabel.TextScaled = true
@@ -176,7 +176,7 @@ function SettlementEnvironment.buildVillageLandmarks(parent: Instance)
 	local bbLabel = Instance.new("TextLabel")
 	bbLabel.Size = UDim2.fromScale(1, 1)
 	bbLabel.BackgroundTransparency = 1
-	bbLabel.Text = "SKELBIMAI\n• Parduodamas mopedas 'Delta'\n• Bulvių kasimas šeštadienį\n• Autobuso tvarkaraštis"
+	bbLabel.Text = "NOTICES\n• Delta moped for sale\n• Potato digging on Saturday\n• Bus timetable"
 	bbLabel.TextColor3 = Color3.fromRGB(30, 30, 30)
 	bbLabel.Font = Enum.Font.GothamMedium
 	bbLabel.TextScaled = true

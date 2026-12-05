@@ -340,7 +340,7 @@ function BuildingModels.buildShopVillage(): Model
 	createPart(model, "Roof", Vector3.new(w - 0.4, 0.4, l - 0.4), CFrame.new(0, roofY, 0), Color3.fromRGB(105, 107, 110), Enum.Material.Slate, true)
 	createPart(model, "Parapet", Vector3.new(w + 0.4, 1.2, 0.4), CFrame.new(0, roofY + 0.6, -l * 0.5), Color3.fromRGB(120, 120, 115), Enum.Material.Concrete, true)
 
-	-- Front Façade (-Z): Retro Maroon Signboard ("PARDUOTUVĖ")
+	-- Front Façade (-Z): Retro Maroon Signboard ("SHOP")
 	local frontZ = -l * 0.5
 	local signBeam = createPart(model, "SignboardBeam", Vector3.new(22.0, 2.6, 0.4), CFrame.new(0, roofY - 1.2, frontZ - 0.2), Color3.fromRGB(115, 31, 36), Enum.Material.SmoothPlastic, false)
 	local sGui = Instance.new("SurfaceGui")
@@ -351,7 +351,7 @@ function BuildingModels.buildShopVillage(): Model
 	local sLabel = Instance.new("TextLabel")
 	sLabel.Size = UDim2.fromScale(1, 1)
 	sLabel.BackgroundTransparency = 1
-	sLabel.Text = "PARDUOTUVĖ"
+	sLabel.Text = "SHOP"
 	sLabel.TextColor3 = Color3.fromRGB(245, 240, 230)
 	sLabel.Font = Enum.Font.GothamBold
 	sLabel.TextScaled = true

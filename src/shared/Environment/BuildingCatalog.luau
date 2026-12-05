@@ -6,7 +6,6 @@
 export type BuildingSpec = {
     id: string,
     displayName: string,
-    lithuanianName: string,
     category: "Residential" | "Commercial" | "Agricultural" | "Industrial" | "Derelict",
     boundingSize: Vector3,
     fbxFileName: string,
@@ -25,7 +24,6 @@ local BUILDINGS: { [string]: BuildingSpec } = {
     Farmhouse_Timber = {
         id = "Farmhouse_Timber",
         displayName = "Rural Timber Farmhouse",
-        lithuanianName = "Sodybos medinė troba",
         category = "Residential",
         boundingSize = Vector3.new(27.8, 20.5, 48.9),
         fbxFileName = "Farmhouse_Timber.fbx",
@@ -41,7 +39,6 @@ local BUILDINGS: { [string]: BuildingSpec } = {
     House_Brick = {
         id = "House_Brick",
         displayName = "Brick Countryside House",
-        lithuanianName = "Mūrinis kaimo namas (Alytnamis)",
         category = "Residential",
         boundingSize = Vector3.new(29.4, 23.4, 38.8),
         fbxFileName = "House_Brick.fbx",
@@ -57,7 +54,6 @@ local BUILDINGS: { [string]: BuildingSpec } = {
     Apartment_Soviet = {
         id = "Apartment_Soviet",
         displayName = "Soviet Rural Apartment Block",
-        lithuanianName = "Kaimo daugiabutis (3 aukštų)",
         category = "Residential",
         boundingSize = Vector3.new(45.2, 30.2, 66.2),
         fbxFileName = "Apartment_Soviet.fbx",
@@ -73,7 +69,6 @@ local BUILDINGS: { [string]: BuildingSpec } = {
     Shop_Village = {
         id = "Shop_Village",
         displayName = "Village Grocery Shop",
-        lithuanianName = "Kaimo parduotuvė (PARDUOTUVĖ)",
         category = "Commercial",
         boundingSize = Vector3.new(33.5, 15.6, 38.8),
         fbxFileName = "Shop_Village.fbx",
@@ -89,7 +84,6 @@ local BUILDINGS: { [string]: BuildingSpec } = {
     Workshop_Garage = {
         id = "Workshop_Garage",
         displayName = "Rural Repair Workshop & Garage",
-        lithuanianName = "Kaimo dirbtuvės ir garažas",
         category = "Industrial",
         boundingSize = Vector3.new(30.1, 16.6, 44.0),
         fbxFileName = "Workshop_Garage.fbx",
@@ -105,7 +99,6 @@ local BUILDINGS: { [string]: BuildingSpec } = {
     Barn_Agricultural = {
         id = "Barn_Agricultural",
         displayName = "Wooden Agricultural Barn",
-        lithuanianName = "Kluonas / daržinė",
         category = "Agricultural",
         boundingSize = Vector3.new(38.2, 28.8, 56.2),
         fbxFileName = "Barn_Agricultural.fbx",
@@ -121,7 +114,6 @@ local BUILDINGS: { [string]: BuildingSpec } = {
     House_Abandoned = {
         id = "House_Abandoned",
         displayName = "Abandoned Countryside Farmhouse",
-        lithuanianName = "Apleista sodyba su įlūžusiu stogu",
         category = "Derelict",
         boundingSize = Vector3.new(23.9, 16.6, 36.0),
         fbxFileName = "House_Abandoned.fbx",
