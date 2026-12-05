@@ -12,6 +12,8 @@ local Suspension = require(ReplicatedStorage.Shared.Simulation.Suspension)
 local Units = require(ReplicatedStorage.Shared.Simulation.Units)
 local VehicleRoster = require(ReplicatedStorage.Shared.VehicleDefinitions.VehicleRoster)
 
+local VehicleDetails = require(script.Parent.VehicleDetails)
+
 local DeltaRuntime = {}
 
 local engineSpecification = {
@@ -512,18 +514,6 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 		)
 	end
 	if spec.engine == "single" then
-		for fin = 0, 4 do
-			makeBeam(
-				model,
-				root,
-				"CylinderCoolingFin",
-				Vector3.new(-0.23, 0.78 + fin * 0.07, 0.2),
-				Vector3.new(0.23, 0.78 + fin * 0.07, 0.2),
-				0.022,
-				silver,
-				Enum.Material.Metal
-			)
-		end
 		makeBeam(model, root, "CylinderBarrel", Vector3.new(0, 0.65, 0.18), Vector3.new(0, 1.1, 0.42), 0.19, silver, Enum.Material.Metal)
 		makeLocalPart(
 			model,
@@ -801,6 +791,19 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 	seat.Torque = 0
 	seat.Parent = model
 	weldTo(root, seat)
+
+	VehicleDetails.add({
+		root = root,
+		steering = steeringHead,
+		forkLower = forkLower,
+		swingarm = swingarm,
+		beam = function(parent, name, from, to, radius, color, material)
+			return makeBeam(model, parent, name, from, to, radius, color, material)
+		end,
+		part = function(parent, name, size, offset, color, material, shape)
+			return makeLocalPart(model, parent, name, size, offset, color, material, shape)
+		end,
+	}, spec, model, seat)
 
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "MountVehicle"
