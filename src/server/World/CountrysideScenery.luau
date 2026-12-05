@@ -11,6 +11,7 @@ local RoadNetworkData = require(Shared:WaitForChild("World"):WaitForChild("RoadN
 local SettlementLayout = require(Shared:WaitForChild("Environment"):WaitForChild("SettlementLayout"))
 
 local HouseModels = require(script.Parent.HouseModels)
+local TownExpansion = require(script.Parent.TownExpansion)
 
 local CountrysideScenery = {}
 
@@ -976,6 +977,13 @@ function CountrysideScenery.build()
 	place("R12", 2, 0.3, -1, 45, 52, function(cf) cowshed(folder, cf) end)
 
 	upgrades(folder)
+	TownExpansion.build(folder, {
+		part = part, post = post, ball = ball, gable = gable, sign = sign, model = model,
+		foundation = foundation, windows = windows, groundAt = groundAt, isClear = isClear,
+		claim = function(x, z, radius)
+			table.insert(occupied, { x = x, z = z, radius = radius })
+		end,
+	})
 	local homes = homesteads(folder)
 	hayFields(folder)
 	local trees = forests(folder) + woods(folder)
