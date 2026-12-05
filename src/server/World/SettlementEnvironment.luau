@@ -10,8 +10,9 @@ local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local RoadNetworkData = require(Shared:WaitForChild("World"):WaitForChild("RoadNetworkData"))
 local SettlementLayout = require(Shared:WaitForChild("Environment"):WaitForChild("SettlementLayout"))
+
+local PowerLines = require(script.Parent.PowerLines)
 
 type BuildingPlot = SettlementLayout.BuildingPlot
 
@@ -77,105 +78,6 @@ local function createPart(
 	end
 	part.Parent = parent
 	return part
-end
-
--- =============================================================================
--- UTILITY POLES & OVERHEAD WIRES ALONG ROADS
--- =============================================================================
--- True when a spot is clear of every road and its shoulder, including at junctions.
-local function isOffRoads(spot: Vector3): boolean
-	for id, road in pairs(RoadNetworkData.getAllRoads()) do
-		local limit = road.width * 0.5 + 5
-		for segment = 1, #road.points - 1 do
-			local steps = math.ceil((road.points[segment + 1] - road.points[segment]).Magnitude / 4)
-			for step = 0, steps do
-				local point = RoadNetworkData.evaluateSegment(id, segment, step / steps)
-				if (point.X - spot.X) ^ 2 + (point.Z - spot.Z) ^ 2 < limit * limit then
-					return false
-				end
-			end
-		end
-	end
-	return true
-end
-
-function SettlementEnvironment.buildUtilityPoles(parent: Instance)
-	local poleFolder = getOrCreateFolder("UtilityPoles", parent)
-	local wireFolder = getOrCreateFolder("Wires", parent)
-
-	local polePositions: { Vector3 } = {}
-	local poleRoadIds = { "R2", "R11" }
-
-	for _, roadId in ipairs(poleRoadIds) do
-		local road = RoadNetworkData.getRoad(roadId)
-		if not road then continue end
-
-		local pts = road.points
-		for i = 1, #pts - 1 do
-			-- Follow the curved road itself; the straight line between waypoints cuts across it.
-			local steps = math.max(1, math.round((pts[i + 1] - pts[i]).Magnitude / 75))
-			for step = 0, steps - 1 do
-				local roadPoint, tangent = RoadNetworkData.evaluateSegment(roadId, i, step / steps)
-				local roadside = Vector3.new(-tangent.Z, 0, tangent.X).Unit
-				local offset = roadPoint + roadside * (road.width * 0.5 + 7)
-				local groundY = if isOffRoads(offset) then raycastTerrain(offset.X, offset.Z) else nil
-				if groundY then
-					table.insert(polePositions, Vector3.new(offset.X, groundY, offset.Z))
-				end
-			end
-		end
-	end
-
-	local poleTipAttachments: { Vector3 } = {}
-
-	for idx, pos in ipairs(polePositions) do
-		local poleModel = Instance.new("Model")
-		poleModel.Name = string.format("UtilityPole_%d", idx)
-		poleModel.Parent = poleFolder
-
-		-- Concrete base sleeve
-		createPart(poleModel, "ConcreteBase", Vector3.new(1.4, 4.5, 1.4), CFrame.new(pos.X, pos.Y + 1.5, pos.Z), Color3.fromRGB(130, 128, 122), Enum.Material.Concrete, true)
-
-		-- Wooden utility pole
-		local poleHeight = 25.0
-		createPart(poleModel, "WoodPole", Vector3.new(1.1, poleHeight, 1.1), CFrame.new(pos.X, pos.Y + poleHeight * 0.5 + 2.0, pos.Z), Color3.fromRGB(95, 75, 55), Enum.Material.Wood, true, Enum.PartType.Cylinder)
-
-		-- Wooden crossarm near top
-		local crossarmY = pos.Y + poleHeight + 0.5
-		createPart(poleModel, "Crossarm", Vector3.new(5.0, 0.4, 0.4), CFrame.new(pos.X, crossarmY, pos.Z), Color3.fromRGB(80, 60, 45), Enum.Material.Wood, false)
-
-		-- Ceramic insulators
-		for _, ix in ipairs({-2.0, 0.0, 2.0}) do
-			createPart(poleModel, "Insulator", Vector3.new(0.3, 0.6, 0.3), CFrame.new(pos.X + ix, crossarmY + 0.4, pos.Z), Color3.fromRGB(220, 225, 230), Enum.Material.Glass, false, Enum.PartType.Cylinder)
-		end
-
-		table.insert(poleTipAttachments, Vector3.new(pos.X, crossarmY + 0.6, pos.Z))
-
-		-- Street lamp on every 2nd pole in village core
-		if idx % 2 == 1 and idx <= 12 then
-			local lampArm = createPart(poleModel, "LampArm", Vector3.new(0.2, 0.2, 3.2), CFrame.new(pos.X, crossarmY - 2.5, pos.Z + 1.6), Color3.fromRGB(60, 65, 60), Enum.Material.Metal, false)
-			local lampShade = createPart(poleModel, "LampShade", Vector3.new(1.4, 0.6, 1.4), CFrame.new(pos.X, crossarmY - 2.8, pos.Z + 3.0), Color3.fromRGB(180, 185, 175), Enum.Material.Metal, false)
-			local bulb = createPart(poleModel, "Bulb", Vector3.new(0.5, 0.5, 0.5), CFrame.new(pos.X, crossarmY - 3.1, pos.Z + 3.0), Color3.fromRGB(255, 240, 190), Enum.Material.Neon, false, Enum.PartType.Ball)
-
-			local light = Instance.new("PointLight")
-			light.Color = Color3.fromRGB(255, 235, 180)
-			light.Brightness = 1.2
-			light.Range = 32
-			light.Shadows = false
-			light.Parent = bulb
-		end
-	end
-
-	-- Connect wires between consecutive poles
-	for i = 1, #poleTipAttachments - 1 do
-		local a = poleTipAttachments[i]
-		local b = poleTipAttachments[i + 1]
-		local dist = (b - a).Magnitude
-		if dist < 120 then
-			local mid = (a + b) * 0.5 - Vector3.new(0, 0.6, 0) -- subtle wire catenary sag
-			createPart(wireFolder, "Wire_" .. i, Vector3.new(0.12, 0.12, dist), CFrame.lookAt(mid, b), Color3.fromRGB(35, 35, 35), Enum.Material.Metal, false)
-		end
-	end
 end
 
 -- =============================================================================
@@ -620,8 +522,9 @@ function SettlementEnvironment.buildAll(plotsWithCFrames: { { plot: BuildingPlot
 	rootFolder.Name = FOLDER_NAME
 	rootFolder.Parent = Workspace
 
-	print("[SettlementEnvironment] Constructing utility poles and wires along village streets...")
-	SettlementEnvironment.buildUtilityPoles(rootFolder)
+	print("[SettlementEnvironment] Constructing roadside power lines...")
+	-- Built in the background: there are a few hundred poles.
+	task.spawn(PowerLines.build, rootFolder)
 
 	print("[SettlementEnvironment] Constructing village bus stop, signpost, and bulletin board...")
 	SettlementEnvironment.buildVillageLandmarks(rootFolder)
