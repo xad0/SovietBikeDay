@@ -137,7 +137,7 @@ function GarageMenu.start()
 			setOpen(not window.Visible)
 		end
 		return Enum.ContextActionResult.Sink
-	end, false, Enum.KeyCode.M, Enum.KeyCode.DPadDown)
+	end, false, Enum.KeyCode.M)
 
 	local toastNumber = 0
 	remote.OnClientEvent:Connect(function(ok: boolean, message: string)

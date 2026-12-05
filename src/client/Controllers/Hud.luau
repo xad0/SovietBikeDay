@@ -1,8 +1,6 @@
 --!strict
 -- Riding dashboard: speedometer dial, rev bar, gear box and engine lamps.
 
-local UserInputService = game:GetService("UserInputService")
-
 local Theme = require(script.Parent.Theme)
 
 local Hud = {}
@@ -12,16 +10,14 @@ local SWEEP = 240 -- degrees from zero to full scale
 local REDLINE = 5600
 local SEGMENTS = 20
 
-function Hud.create(onAction: (string) -> ())
-	local touch = UserInputService.TouchEnabled
-	local gui = Theme.screen("RideHud", 2)
+function Hud.create()
+		local gui = Theme.screen("RideHud", 2)
 	local panel = Theme.panelFrame({
 		Name = "Dashboard", Visible = false, Size = UDim2.fromOffset(380, 190),
-		AnchorPoint = if touch then Vector2.new(0.5, 0) else Vector2.new(1, 1),
-		Position = if touch then UDim2.new(0.5, 0, 0, 8) else UDim2.new(1, -18, 1, -18),
+		AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -18, 1, -18),
 		BackgroundTransparency = 0.08,
 	}, gui)
-	Theme.fitScale(panel, if touch then 760 else 900, if touch then 520 else 560)
+	Theme.fitScale(panel, 900, 560)
 
 	local dial = Theme.make("Frame", {
 		Position = UDim2.fromOffset(12, 12), Size = UDim2.fromOffset(166, 166),
@@ -100,21 +96,11 @@ function Hud.create(onAction: (string) -> ())
 		}, panel)
 	end
 
-	if touch then
-		for index, entry in ipairs({ { "Engine", "engine" }, { "Auto", "auto" }, { "Exit", "dismount" } }) do
-			local button = Theme.button({
-				Position = UDim2.fromOffset(190 + (index - 1) * 61, 138), Size = UDim2.fromOffset(56, 40), Text = entry[1], TextSize = 12,
-			}, panel)
-			button.Activated:Connect(function()
-				onAction(entry[2])
-			end)
-		end
-	else
-		Theme.text({
-			Position = UDim2.fromOffset(190, 136), Size = UDim2.fromOffset(178, 44),
-			TextSize = 10, TextColor3 = Theme.muted, TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true,
-			Text = "F engine · W/S drive · A/D steer\nShift clutch + Q/E gear · G auto\nSpace get off · M garage · N map",
-		}, panel)
+	local keys = { { "F", "engine" }, { "W S", "drive" }, { "A D", "steer" }, { "G", "auto" }, { "Q E", "gear" }, { "SPACE", "off" } }
+	for index, entry in ipairs(keys) do
+		local x, y = 190 + ((index - 1) % 3) * 61, 138 + (if index > 3 then 22 else 0)
+		local chip = Theme.panelFrame({ Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(57, 19), BackgroundColor3 = Theme.raised }, panel)
+		Theme.text({ Size = UDim2.fromScale(1, 1), TextSize = 9, Text = entry[1] .. " " .. entry[2] }, chip)
 	end
 
 	local vehicle: Model? = nil

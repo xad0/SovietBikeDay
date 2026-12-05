@@ -7,6 +7,12 @@ local RunService = game:GetService("RunService")
 
 require(script:WaitForChild("Controllers"):WaitForChild("RiderPose")).start()
 
+-- Hide Roblox's own hotbar, health bar and player list; the game draws its own interface.
+local StarterGui = game:GetService("StarterGui")
+for _, kind in ipairs({ Enum.CoreGuiType.Backpack, Enum.CoreGuiType.Health, Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.EmotesMenu }) do
+	StarterGui:SetCoreGuiEnabled(kind, false)
+end
+
 local player = Players.LocalPlayer
 local controlRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("DeltaControl") :: RemoteEvent
 local currentSeat: VehicleSeat? = nil
@@ -37,11 +43,7 @@ end
 
 local Controllers = script:WaitForChild("Controllers")
 local Hud = require(Controllers:WaitForChild("Hud"))
-local hud = Hud.create(function(action: string)
-	if currentSeat then
-		controlRemote:FireServer(action)
-	end
-end)
+local hud = Hud.create()
 require(Controllers:WaitForChild("GarageMenu")).start()
 require(Controllers:WaitForChild("MiniMap")).start()
 
@@ -89,32 +91,16 @@ local function updateSeat()
 	hud.setVehicle(seatedModel)
 	unbindControls()
 	if currentSeat then
-		-- Seven is the documented maximum number of ContextActionService touch buttons.
-		-- Engine and exit use the custom touch bar above so all driving controls remain available.
-		ContextActionService:BindAction("DeltaAuto", handleAction, false, Enum.KeyCode.G, Enum.KeyCode.DPadUp)
-		ContextActionService:BindAction("DeltaEngine", handleAction, false, Enum.KeyCode.F, Enum.KeyCode.ButtonStart)
-		ContextActionService:BindAction("DeltaDismount", handleAction, false, Enum.KeyCode.Space, Enum.KeyCode.ButtonB)
-		ContextActionService:BindAction("DeltaShiftUp", handleAction, true, Enum.KeyCode.E, Enum.KeyCode.ButtonY)
-		ContextActionService:BindAction("DeltaShiftDown", handleAction, true, Enum.KeyCode.Q, Enum.KeyCode.ButtonX)
-		ContextActionService:BindAction("DeltaThrottle", handleDriveAction, true, Enum.KeyCode.W, Enum.KeyCode.ButtonR2)
-		ContextActionService:BindAction("DeltaBrake", handleDriveAction, true, Enum.KeyCode.S, Enum.KeyCode.ButtonL2)
-		ContextActionService:BindAction("DeltaSteerLeft", handleDriveAction, true, Enum.KeyCode.A, Enum.KeyCode.DPadLeft)
-		ContextActionService:BindAction("DeltaSteerRight", handleDriveAction, true, Enum.KeyCode.D, Enum.KeyCode.DPadRight)
-		ContextActionService:BindAction("DeltaClutch", handleClutchAction, true, Enum.KeyCode.LeftShift, Enum.KeyCode.ButtonL1)
-		ContextActionService:SetTitle("DeltaThrottle", "Throttle")
-		ContextActionService:SetTitle("DeltaBrake", "Reverse / Brake")
-		ContextActionService:SetTitle("DeltaSteerLeft", "Left")
-		ContextActionService:SetTitle("DeltaSteerRight", "Right")
-		ContextActionService:SetTitle("DeltaClutch", "Clutch")
-		ContextActionService:SetTitle("DeltaEngine", "Engine")
-		ContextActionService:SetTitle("DeltaDismount", "Dismount")
-		ContextActionService:SetTitle("DeltaShiftUp", "Gear +")
-		ContextActionService:SetTitle("DeltaShiftDown", "Gear −")
-		ContextActionService:SetDescription("DeltaThrottle", "Hold to accelerate")
-		ContextActionService:SetDescription("DeltaBrake", "Hold to brake or reverse")
-		ContextActionService:SetDescription("DeltaSteerLeft", "Hold to steer left")
-		ContextActionService:SetDescription("DeltaSteerRight", "Hold to steer right")
-		ContextActionService:SetDescription("DeltaClutch", "Hold while changing gear")
+		ContextActionService:BindAction("DeltaAuto", handleAction, false, Enum.KeyCode.G)
+		ContextActionService:BindAction("DeltaEngine", handleAction, false, Enum.KeyCode.F)
+		ContextActionService:BindAction("DeltaDismount", handleAction, false, Enum.KeyCode.Space)
+		ContextActionService:BindAction("DeltaShiftUp", handleAction, false, Enum.KeyCode.E)
+		ContextActionService:BindAction("DeltaShiftDown", handleAction, false, Enum.KeyCode.Q)
+		ContextActionService:BindAction("DeltaThrottle", handleDriveAction, false, Enum.KeyCode.W)
+		ContextActionService:BindAction("DeltaBrake", handleDriveAction, false, Enum.KeyCode.S)
+		ContextActionService:BindAction("DeltaSteerLeft", handleDriveAction, false, Enum.KeyCode.A)
+		ContextActionService:BindAction("DeltaSteerRight", handleDriveAction, false, Enum.KeyCode.D)
+		ContextActionService:BindAction("DeltaClutch", handleClutchAction, false, Enum.KeyCode.LeftShift)
 	end
 end
 

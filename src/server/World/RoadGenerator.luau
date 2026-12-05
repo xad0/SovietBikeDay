@@ -179,6 +179,116 @@ function RoadGenerator.preview()
     print(string.format("[Pamiškė] Road preview generated with %d roads in Workspace.%s", roadCount, PREVIEW_FOLDER_NAME))
 end
 
+local BED_STEP = 8
+local BED_DEPTH = 8
+local CLEARANCE = 14
+
+local terrainMaterials: { [string]: { surface: Enum.Material, shoulder: Enum.Material } } = {
+    regional_asphalt = { surface = Enum.Material.Asphalt, shoulder = Enum.Material.Ground },
+    village_asphalt = { surface = Enum.Material.Asphalt, shoulder = Enum.Material.Ground },
+    service_asphalt = { surface = Enum.Material.Pavement, shoulder = Enum.Material.Ground },
+    gravel = { surface = Enum.Material.Ground, shoulder = Enum.Material.Mud },
+}
+
+-- Cuts every road into the terrain itself, so nothing can bury it and there is no
+-- ledge to climb. A thin non-colliding ribbon on top gives it a crisp surface.
+function RoadGenerator.carveIntoTerrain(): Folder
+    local terrain = Workspace.Terrain
+    local folder = getOrCreateFolder(FOLDER_NAME)
+    folder:ClearAllChildren()
+
+    local rayParams = RaycastParams.new()
+    rayParams.FilterType = Enum.RaycastFilterType.Include
+    rayParams.FilterDescendantsInstances = { terrain }
+    rayParams.IgnoreWater = true
+
+    -- Sample every road before digging any, so one road never reads another's cut.
+    local profiles: { [string]: { Vector3 } } = {}
+    for id, road in pairs(RoadNetworkData.getAllRoads()) do
+        local samples: { Vector3 } = {}
+        for segment = 1, #road.points - 1 do
+            local length = (road.points[segment + 1] - road.points[segment]).Magnitude
+            local steps = math.max(1, math.ceil(length / BED_STEP))
+            for step = (if segment == 1 then 0 else 1), steps do
+                local position = RoadNetworkData.evaluateSegment(id, segment, step / steps)
+                local hit = Workspace:Raycast(Vector3.new(position.X, 512, position.Z), Vector3.new(0, -1024, 0), rayParams)
+                table.insert(samples, Vector3.new(position.X, if hit then hit.Position.Y else position.Y, position.Z))
+            end
+        end
+        local smooth: { Vector3 } = {}
+        for index, sample in ipairs(samples) do
+            local reach = math.min(4, index - 1, #samples - index)
+            local total = 0
+            for other = index - reach, index + reach do
+                total += samples[other].Y
+            end
+            smooth[index] = Vector3.new(sample.X, total / (reach * 2 + 1), sample.Z)
+        end
+        profiles[id] = smooth
+    end
+
+    local function slab(a: Vector3, b: Vector3): (CFrame, number)
+        local delta = b - a
+        local look = delta.Unit
+        local right = look:Cross(Vector3.yAxis).Unit
+        return CFrame.fromMatrix((a + b) / 2, right, right:Cross(look).Unit, -look), delta.Magnitude
+    end
+
+    -- Clear everything first, then lay the beds, so a later cut never digs up a finished road.
+    for id, road in pairs(RoadNetworkData.getAllRoads()) do
+        local samples = profiles[id]
+        for index = 1, #samples - 1 do
+            local frame, length = slab(samples[index], samples[index + 1])
+            terrain:FillBlock(frame * CFrame.new(0, CLEARANCE / 2, 0), Vector3.new(road.width + 8, CLEARANCE, length + 2), Enum.Material.Air)
+        end
+        task.wait()
+    end
+
+    for id, road in pairs(RoadNetworkData.getAllRoads()) do
+        local samples = profiles[id]
+        local profile = RoadNetworkData.getClassProfile(road.class)
+        local materials = terrainMaterials[road.class] or terrainMaterials.gravel
+        local roadFolder = Instance.new("Folder")
+        roadFolder.Name = id .. "_" .. road.class
+        roadFolder.Parent = folder
+        local function ribbon(name: string, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material)
+            local part = Instance.new("Part")
+            part.Name = name
+            part.Size = size
+            part.CFrame = cf
+            part.Color = color
+            part.Material = material
+            part.Anchored = true
+            part.CanCollide = false
+            part.CanTouch = false
+            part.CanQuery = false
+            part.CastShadow = false
+            part.Parent = roadFolder
+        end
+        for index = 1, #samples - 1 do
+            local frame, length = slab(samples[index], samples[index + 1])
+            local bed = frame * CFrame.new(0, -BED_DEPTH / 2, 0)
+            terrain:FillBlock(bed, Vector3.new(road.width + 8, BED_DEPTH, length + 2), materials.shoulder)
+            terrain:FillBlock(bed, Vector3.new(road.width, BED_DEPTH, length + 2), materials.surface)
+            -- Tiny height steps between roads stop the ribbons flickering at junctions.
+            local lift = 0.2 + (string.byte(id, -1) % 5) * 0.012
+            ribbon("Surface", Vector3.new(road.width, 0.2, length + 0.6), frame * CFrame.new(0, lift, 0), profile.color, profile.material)
+            if road.class ~= "gravel" then
+                if index % 2 == 0 then
+                    ribbon("CentreLine", Vector3.new(0.45, 0.05, length * 0.7), frame * CFrame.new(0, lift + 0.11, 0), Color3.fromRGB(222, 216, 194), Enum.Material.SmoothPlastic)
+                end
+                for _, side in ipairs({ -1, 1 }) do
+                    ribbon("EdgeLine", Vector3.new(0.3, 0.05, length + 0.6), frame * CFrame.new(side * (road.width / 2 - 0.6), lift + 0.11, 0), Color3.fromRGB(196, 192, 176), Enum.Material.SmoothPlastic)
+                end
+            end
+        end
+        task.wait()
+    end
+
+    print("[Pamiškė] Roads carved into the terrain.")
+    return folder
+end
+
 -- Builds actual terrain-conforming road ribbons
 function RoadGenerator.generateGeometry(customOptions: GenerationOptions?): Folder
     local options: GenerationOptions = {}

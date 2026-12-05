@@ -56,6 +56,12 @@ local function configureCountrysideLighting()
 	Lighting.EnvironmentSpecularScale = 0.3
 	Workspace.GlobalWind = Vector3.new(2.5, 0, -1)
 	Workspace.Terrain:SetMaterialColor(Enum.Material.Grass, Color3.fromRGB(105, 118, 78))
+	Workspace.Terrain:SetMaterialColor(Enum.Material.Asphalt, Color3.fromRGB(66, 65, 63))
+	Workspace.Terrain:SetMaterialColor(Enum.Material.Pavement, Color3.fromRGB(98, 96, 90))
+	-- Short grass, so verges never swallow wheels or hide the road edge.
+	pcall(function()
+		(Workspace.Terrain :: any).GrassLength = 0.2
+	end)
 
 	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
 	if not atmosphere then
@@ -110,13 +116,7 @@ function WorldBootstrap.start(): CFrame
 		})
 		BuildingManager.spawnAllBuildings({ raycastTerrain = false })
 	else
-		RoadGenerator.generateGeometry({
-			useTerrainRaycast = true,
-			segmentLengthStuds = 32,
-			generateShoulders = true,
-			createCollision = true,
-			castShadows = false,
-		})
+		RoadGenerator.carveIntoTerrain()
 		BuildingManager.spawnAllBuildings({ raycastTerrain = true })
 	end
 	VegetationManager.start()

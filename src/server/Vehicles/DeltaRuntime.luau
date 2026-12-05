@@ -99,7 +99,7 @@ local function makePart(model: Model, name: string, size: Vector3, offset: CFram
 		part.Shape = shape or Enum.PartType.Block
 	end
 	part.Anchored = false
-	part.CanCollide = name == "Wheel"
+	part.CanCollide = false
 	part.CanTouch = false
 	part.Massless = true
 	part.Parent = model
@@ -218,8 +218,8 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 		model,
 		root,
 		"ChassisCollider",
-		Vector3.new(0.82, 0.58, 2.3),
-		CFrame.new(0, 0.43, 0),
+		Vector3.new(0.82, 0.8, 4.2),
+		CFrame.new(0, 0.6, 0),
 		black,
 		Enum.Material.Metal,
 		nil
@@ -285,6 +285,7 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 			Enum.Material.Rubber,
 			Enum.PartType.Cylinder
 		)
+		wheel.Transparency = 1 -- the visible tyre is the ring built below
 		-- Frictionless: the script sets the velocity, so tyres must not fight it.
 		wheel.CustomPhysicalProperties = PhysicalProperties.new(1, 0, 0, 100, 1)
 		makeJoint(if isRear then "RearWheelJoint" else "FrontWheelJoint", parent, wheel)
@@ -297,8 +298,17 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 		noCollideCollider.Part1 = wheel
 		noCollideCollider.Parent = root
 
+		for segment = 0, 17 do
+			local angle0 = segment * math.pi * 2 / 18
+			local angle1 = (segment + 1) * math.pi * 2 / 18
+			local from = Vector3.new(0, math.cos(angle0), math.sin(angle0)) * 0.655
+			local to = Vector3.new(0, math.cos(angle1), math.sin(angle1)) * 0.655
+			local overlap = (to - from).Unit * 0.035
+			makeBeam(model, wheel, "Tyre", from - overlap, to + overlap, 0.12, rubber, Enum.Material.Rubber)
+		end
+		makeLocalPart(model, wheel, "BrakeDrum", Vector3.new(0.26, 0.5, 0.5), CFrame.new(0, 0, 0), black, Enum.Material.Metal, Enum.PartType.Cylinder)
 		local wheelCenter = Vector3.new(0, 0, 0)
-		local rimRadius = 0.56
+		local rimRadius = 0.54
 		local hubRadius = if isRear then 0.2 else 0.18
 		makeLocalPart(
 			model,
@@ -321,9 +331,9 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 				Enum.Material.Metal,
 				Enum.PartType.Cylinder
 			)
-			for segment = 0, 7 do
-				local angle0 = segment * math.pi * 2 / 8
-				local angle1 = (segment + 1) * math.pi * 2 / 8
+			for segment = 0, 11 do
+				local angle0 = segment * math.pi * 2 / 12
+				local angle1 = (segment + 1) * math.pi * 2 / 12
 				local point0 = Vector3.new(
 					side * 0.105,
 					math.cos(angle0) * rimRadius,
@@ -336,8 +346,8 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 				)
 				makeBeam(model, wheel, "RimSegment", point0, point1, 0.023, chrome, Enum.Material.Metal)
 			end
-			for spoke = 0, 5 do
-				local angle0 = spoke * math.pi * 2 / 6
+			for spoke = 0, 8 do
+				local angle0 = spoke * math.pi * 2 / 9
 				local angle1 = angle0 + (if spoke % 2 == 0 then 0.4 else -0.4)
 				local startPoint = Vector3.new(
 					side * 0.17,
@@ -582,7 +592,7 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 	end
 
 	local function addFender(parent: BasePart, parentCenter: Vector3, color: Color3, name: string)
-		local segments = 8
+		local segments = 12
 		local firstAngle = math.rad(-110)
 		local lastAngle = math.rad(110)
 		local radius = 0.84
@@ -599,7 +609,7 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 				model,
 				parent,
 				name,
-				Vector3.new(0.4, 0.045, (point1 - point0).Magnitude + 0.035),
+				Vector3.new(0.36, 0.055, (point1 - point0).Magnitude + 0.035),
 				CFrame.fromMatrix(middle, xAxis, radial, zAxis),
 				color,
 				Enum.Material.SmoothPlastic,
@@ -733,8 +743,29 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 		tubCollider.CanCollide = true
 	end
 
+	-- Finishing details shared by every model
+	for _, side in ipairs({ -1, 1 }) do
+		for coil = 0, 5 do
+			local top = Vector3.new(side * 0.25, 1.35, -1.0)
+			local bottom = Vector3.new(side * 0.25, -0.07, -1.35)
+			local centre = top:Lerp(bottom, 0.12 + coil * 0.08)
+			local axis = (bottom - top).Unit
+			makeBeam(model, root, "ShockSpring", centre - axis * 0.025, centre + axis * 0.025, 0.1, black, Enum.Material.Metal)
+		end
+		makeBeam(model, steeringHead, "ForkCover", Vector3.new(side * 0.197, 0.34, -0.2), Vector3.new(side * 0.197, -0.1, -0.07), 0.095, paint, Enum.Material.SmoothPlastic)
+		makeLocalPart(model, root, "TankBadge", Vector3.new(0.05, 0.14, 0.34), CFrame.new(side * (spec.tank.X / 2 - 0.015), 1.54, 0.12), chrome, Enum.Material.Metal, Enum.PartType.Ball)
+		makeBeam(model, root, "GrabRail", Vector3.new(side * 0.34, 1.36, -1.35), Vector3.new(side * 0.27, 1.46, -1.78), 0.03, chrome, Enum.Material.Metal)
+	end
+	makeBeam(model, root, "GrabRailBack", Vector3.new(-0.27, 1.46, -1.78), Vector3.new(0.27, 1.46, -1.78), 0.03, chrome, Enum.Material.Metal)
+	makeBeam(model, root, "TankStripe", Vector3.new(0, 1.47 + spec.tank.Y / 2 - 0.015, 0.45), Vector3.new(0, 1.47 + spec.tank.Y / 2 - 0.015, -0.4), 0.03, trim, Enum.Material.SmoothPlastic)
+	makeBeam(model, root, "Chain", Vector3.new(0.26, 0.44, -0.3), Vector3.new(0.26, -0.08, -1.75), 0.028, black, Enum.Material.Metal)
+	makeBeam(model, root, "Chain", Vector3.new(0.26, 0.2, -0.3), Vector3.new(0.26, -0.37, -1.75), 0.028, black, Enum.Material.Metal)
+	makeLocalPart(model, steeringHead, "HeadlightRim", Vector3.new(0.05, 0.43, 0.43), CFrame.new(0, 0.25, 0.31) * CFrame.Angles(0, -math.pi / 2, 0), chrome, Enum.Material.Metal, if spec.squareLamp then Enum.PartType.Block else Enum.PartType.Cylinder)
+	makeLocalPart(model, steeringHead, "Speedometer", Vector3.new(0.08, 0.2, 0.2), CFrame.new(0, 0.52, 0.08) * CFrame.Angles(0, 0, math.pi / 2), black, Enum.Material.Metal, Enum.PartType.Cylinder)
+
 	local seat = Instance.new("VehicleSeat")
 	seat.Name = "RiderSeat"
+	seat.HeadsUpDisplay = false -- Roblox draws its own speed bar otherwise
 	seat.Size = Vector3.new(0.8, 0.3, 0.8)
 	local seatHeight = 1.9 + (spec.scale - 1.4) * 1.32
 	seat.CFrame = spawnCFrame * CFrame.new(0, seatHeight, -1.15 * spec.scale / 1.4) * CFrame.Angles(0, math.pi, 0)
@@ -921,7 +952,6 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		end
 		local frontHeight = groundHeight(wheelBaseStuds / 2)
 		local rearHeight = groundHeight(-wheelBaseStuds / 2)
-		local grounded = frontHeight ~= nil and rearHeight ~= nil
 		local targetPitch = 0
 		if frontHeight and rearHeight then
 			-- Negative rotation about X lifts the +Z nose.
@@ -1011,8 +1041,14 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 
 		local newForward = Vector3.new(math.sin(targetYaw), 0, math.cos(targetYaw))
 		local vertical = velocity.Y
-		if grounded and math.abs(speed) > 0.5 then
-			vertical = -math.tan(pitch) * speed - 1 -- follow the slope, pressed down slightly
+		if frontHeight and rearHeight then
+			-- The script carries the bike at wheel height, so it rolls over kerbs and bumps.
+			local rideHeight = (frontHeight + rearHeight) / 2 + spec.scale
+			local gap = rideHeight - root.Position.Y
+			-- Far above the ground means a jump: leave that to gravity.
+			if gap > -1.2 then
+				vertical = math.clamp(gap * 14, -18, 18) - math.tan(pitch) * speed
+			end
 		end
 		root.AssemblyLinearVelocity = newForward * speed + Vector3.new(0, vertical, 0)
 
@@ -1155,7 +1191,25 @@ local function getRemote(folder: Instance, name: string): RemoteEvent
 	return remote
 end
 
+-- Static starter-roster imports left in a place file; the garage replaces them.
+local importedPrefixes = {
+	"Moped_Delta", "Ring_R13", "Vierh_V6", "Karp_K2", "Misk_M112", "Kolhoz_K3M",
+	"Pish_Planeta302", "Pish_Jupiter302", "Javo_350Type634", "Yar_Y6736", "Dipper_D16",
+}
+
+local function removeImportedVehicles()
+	for _, child in ipairs(Workspace:GetChildren()) do
+		for _, prefix in ipairs(importedPrefixes) do
+			if string.sub(child.Name, 1, #prefix) == prefix then
+				child:Destroy()
+				break
+			end
+		end
+	end
+end
+
 function DeltaRuntime.start()
+	removeImportedVehicles()
 	local remotes = ReplicatedStorage:FindFirstChild("Remotes") or Instance.new("Folder")
 	remotes.Name = "Remotes"
 	remotes.Parent = ReplicatedStorage
