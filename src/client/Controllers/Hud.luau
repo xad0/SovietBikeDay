@@ -7,7 +7,6 @@ local Hud = {}
 
 local DIAL_MAX = 140
 local SWEEP = 240 -- degrees from zero to full scale
-local REDLINE = 5600
 local SEGMENTS = 20
 
 function Hud.create()
@@ -96,6 +95,10 @@ function Hud.create()
 		}, panel)
 	end
 
+	local tempText = Theme.text({
+		Position = UDim2.fromOffset(190, 100), Size = UDim2.fromOffset(178, 12), TextSize = 10,
+		TextColor3 = Theme.muted, TextXAlignment = Enum.TextXAlignment.Right,
+	}, panel)
 	local keys = { { "F", "engine" }, { "W S", "drive" }, { "A D", "steer" }, { "G", "auto" }, { "Q E", "gear" }, { "SPACE", "off" } }
 	for index, entry in ipairs(keys) do
 		local x, y = 190 + ((index - 1) % 3) * 61, 138 + (if index > 3 then 22 else 0)
@@ -133,7 +136,11 @@ function Hud.create()
 		engineLamp.BackgroundColor3 = if running then Theme.green else Theme.red
 		gearLamp.Text = if automatic then "AUTO GEARS" else "MANUAL"
 		gearLamp.BackgroundColor3 = if automatic then Theme.amber else Theme.raised
-		local lit = math.floor(rpm / REDLINE * SEGMENTS + 0.5)
+		local redline = (model:GetAttribute("Redline") or 6200) :: number
+		local temperature = (model:GetAttribute("EngineTemp") or 20) :: number
+		tempText.Text = if temperature > 145 then `OVERHEATING {temperature}°C` else `Head {temperature}°C`
+		tempText.TextColor3 = if temperature > 145 then Theme.red else Theme.muted
+		local lit = math.floor(rpm / redline * SEGMENTS + 0.5)
 		for index, bar in ipairs(revBars) do
 			bar.BackgroundColor3 = if index > lit then Theme.raised
 				elseif index > SEGMENTS - 3 then Theme.red

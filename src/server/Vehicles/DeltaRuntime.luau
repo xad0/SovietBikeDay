@@ -7,47 +7,18 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
-local EngineModel = require(ReplicatedStorage.Shared.Simulation.EngineModel)
+local Drivetrain = require(ReplicatedStorage.Shared.Simulation.Drivetrain)
 local Suspension = require(ReplicatedStorage.Shared.Simulation.Suspension)
-local Units = require(ReplicatedStorage.Shared.Simulation.Units)
 local VehicleRoster = require(ReplicatedStorage.Shared.VehicleDefinitions.VehicleRoster)
 
 local VehicleDetails = require(script.Parent.VehicleDetails)
 
 local DeltaRuntime = {}
 
-local engineSpecification = {
-	closedThrottleTorqueCurve = {
-		{ rpm = 400, torqueNm = 0.1 }, { rpm = 600, torqueNm = 0.35 },
-		{ rpm = 800, torqueNm = 0.35 }, { rpm = 1000, torqueNm = 0.2 },
-		{ rpm = 1200, torqueNm = 0.1 }, { rpm = 1400, torqueNm = 0 },
-		{ rpm = 5600, torqueNm = 0 },
-	},
-	fullLoadTorqueCurve = {
-		{ rpm = 400, torqueNm = 0.1 }, { rpm = 600, torqueNm = 0.4 },
-		{ rpm = 1000, torqueNm = 2.5 }, { rpm = 2000, torqueNm = 3.2 },
-		{ rpm = 3000, torqueNm = 3.6 }, { rpm = 4000, torqueNm = 3.9 },
-		{ rpm = 4800, torqueNm = 4 }, { rpm = 5200, torqueNm = 3.8 },
-		{ rpm = 5600, torqueNm = 0 },
-	},
-	rotationalInertiaKgM2 = 0.008,
-	frictionTorqueNm = 0.2,
-	stallRPM = 400,
-	startingRPM = 650,
-	idleRPM = 1000,
-	engineBrakingTorqueNm = 2,
-	redlineRPM = 5600,
-}
-
-local engine = EngineModel.new(engineSpecification)
-
--- Arcade drivetrain. Speeds are studs/s (about 1 km/h each).
-local launchRPM = 2800
-local brakeDeceleration = 22
-local engineBrakeDeceleration = 3
-local rollingDrag = 0.6
-local airDrag = 0.05
+-- Driving feel. Speeds are studs/s (about 1 km/h each); the powertrain itself works in metres.
+local metersPerStud = 0.28
 local reverseSpeedLimit = 5
+local throttleResponse = 5 -- how fast the twist grip opens, in full turns per second
 local maxSteerDegrees = 28
 local steerResponse = 4 -- how fast the handlebars move, in full locks per second
 local maxYawRate = 1.7 -- radians per second at low speed
@@ -63,21 +34,6 @@ local swingarmLength = 1.39
 
 -- Size of the vehicle being built. createVehicle sets it and never yields.
 local buildScale = 1.4
-
-type Gear = { ratio: number, acceleration: number }
-
-local function makeGears(spec: VehicleRoster.VehicleSpec): { Gear }
-	local gears: { Gear } = {}
-	for index, topSpeed in ipairs(spec.topSpeeds) do
-		local wheelRadius = wheelRadiusUnits * spec.scale
-		local studsPerSecond = topSpeed / kilometersPerHourPerStudPerSecond
-		gears[index] = {
-			ratio = engineSpecification.redlineRPM / (studsPerSecond / wheelRadius * Units.RAD_PER_SECOND_TO_RPM),
-			acceleration = spec.acceleration[index],
-		}
-	end
-	return gears
-end
 
 local function approach(value: number, target: number, step: number): number
 	return if value < target then math.min(value + step, target) else math.max(value - step, target)
@@ -855,7 +811,6 @@ end
 
 local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, controlRemote: RemoteEvent)
 	local connections: { RBXScriptConnection } = {}
-	local gears = makeGears(spec)
 	local wheelRadiusStuds = wheelRadiusUnits * spec.scale
 	local wheelBaseStuds = wheelBaseUnits * spec.scale
 	local seat = vehicle:FindFirstChild("RiderSeat") :: VehicleSeat
@@ -884,10 +839,18 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 	local lastShiftAt = 0
 	local headlight = vehicle:FindFirstChild("Headlight", true) :: SpotLight
 	local brakeLight = vehicle:FindFirstChild("BrakeLight", true) :: PointLight
-	local state: EngineModel.State = { rpm = 0, running = false }
+	local function buildDrivetrain()
+		return Drivetrain.new({
+			powerHp = spec.powerHp, massKg = spec.massKg, strokes = if spec.engine == "boxer" then 4 else 2,
+			wheelRadiusM = wheelRadiusStuds * metersPerStud, topSpeeds = spec.topSpeeds, pedals = spec.pedals,
+		})
+	end
+	local drivetrain = buildDrivetrain()
+	local throttleOpen = 0
+	local shiftUntil = 0
+	vehicle:SetAttribute("Redline", drivetrain.redline)
 	local input = { throttle = 0, steer = 0, clutch = false }
 	local gear = 0
-	local ignitionEnabled = false
 	local lastCommand: { [Player]: number } = {}
 	local lastInputAt = 0
 	local _, targetYaw, _ = root.CFrame:ToOrientation()
@@ -907,29 +870,12 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 		if not humanoid or seat.Occupant ~= humanoid then return end
 		if action == "engine" then
-			if not state.running then
-				ignitionEnabled = true
-				state = { rpm = 0, running = false }
-				local started = false
-				for _ = 1, 60 do
-					local result = engine.step(state, {
-						throttle = 0, fuelAvailable = true, ignitionEnabled = true,
-						starterTorqueNm = 8, drivetrainTorqueNm = 0,
-						deltaTimeSeconds = 1 / 60,
-					})
-					state = result.state
-					started = started or result.started
-				end
-				if not started then
-					ignitionEnabled = false
-					state = { rpm = 0, running = false }
-				end
+			if drivetrain.isRunning() then
+				drivetrain.stop()
 			else
-				ignitionEnabled = false
-				state = { rpm = 0, running = false }
+				drivetrain.start()
 			end
-			vehicle:SetAttribute("EngineRunning", state.running)
-			vehicle:SetAttribute("EngineRPM", state.rpm)
+			vehicle:SetAttribute("EngineRunning", drivetrain.isRunning())
 		elseif action == "input" and typeof(value) == "table" then
 			local now = os.clock()
 			if now - (lastCommand[player] or 0) < 1 / 20 then return end
@@ -942,7 +888,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			local direction = tonumber(value.direction)
 			if (direction ~= -1 and direction ~= 1) or value.clutch ~= true then return end
 			input.clutch = true
-			gear = math.clamp(gear + direction, 0, #gears)
+			gear = math.clamp(gear + direction, 0, #spec.topSpeeds)
 			vehicle:SetAttribute("Gear", gear)
 		elseif action == "auto" then
 			automatic = not automatic
@@ -955,7 +901,8 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 
 	seat:GetPropertyChangedSignal("Occupant"):Connect(function()
 		if not seat.Occupant then
-			ignitionEnabled = false
+			drivetrain.stop()
+			throttleOpen = 0
 			gear = 0
 			input = { throttle = 0, steer = 0, clutch = false }
 			lastInputAt = 0
@@ -966,7 +913,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 	;(connections :: any)[#connections + 1] = RunService.Heartbeat:Connect(function(dt)
 		local occupant = seat.Occupant
 		local deltaTime = math.clamp(dt, 1 / 240, 1 / 20)
-		headlight.Enabled = occupant ~= nil and state.running
+		headlight.Enabled = occupant ~= nil and drivetrain.isRunning()
 		if not occupant or os.clock() - lastInputAt > 0.35 then
 			input.throttle = 0
 			input.steer = 0
@@ -1000,68 +947,46 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		local speed = velocity:Dot(flatForward)
 		local braking = input.throttle * speed < -0.5
 		brakeLight.Enabled = occupant ~= nil and braking
-		if automatic and occupant and state.running and os.clock() - lastShiftAt > 0.6 then
+		if automatic and occupant and drivetrain.isRunning() and os.clock() - lastShiftAt > 0.6 then
 			local nextGear = gear
 			if gear == 0 then
-				if input.throttle ~= 0 then
+				if input.throttle > 0 then
 					nextGear = 1
 				end
 			else
-				local rpm = math.abs(speed) / wheelRadiusStuds * Units.RAD_PER_SECOND_TO_RPM * gears[gear].ratio
-				if rpm > 4900 and gear < #gears and input.throttle > 0 then
+				local rpm = drivetrain.gearboxRPM(speed * metersPerStud, gear)
+				if rpm > drivetrain.powerRPM * 1.04 and gear < #spec.topSpeeds and input.throttle > 0 then
 					nextGear = gear + 1
-				elseif rpm < 2300 and gear > 1 then
+				elseif rpm < drivetrain.peakTorqueRPM * 0.7 and gear > 1 then
 					nextGear = gear - 1
 				end
 			end
 			if nextGear ~= gear then
 				gear = nextGear
 				lastShiftAt = os.clock()
+				shiftUntil = lastShiftAt + 0.16
 				vehicle:SetAttribute("Gear", gear)
 			end
 		end
-		local gearData = gears[gear]
-		local clutchEngaged = gearData ~= nil and not input.clutch
-		local throttle = if state.running and not braking then math.abs(input.throttle) else 0
 		local reversing = input.throttle < 0 and speed <= 0.5
-		local acceleration = 0
-
-		if state.running and clutchEngaged then
-			local wheelRPM = math.abs(speed) / wheelRadiusStuds * Units.RAD_PER_SECOND_TO_RPM * gearData.ratio
-			-- The slipping clutch lets the engine stay above wheel speed when pulling away.
-			local slipRPM = engineSpecification.idleRPM + throttle * (launchRPM - engineSpecification.idleRPM)
-			local targetRPM = math.clamp(math.max(wheelRPM, slipRPM), engineSpecification.idleRPM, engineSpecification.redlineRPM)
-			state = { rpm = state.rpm + (targetRPM - state.rpm) * math.min(deltaTime * 12, 1), running = true }
-			if reversing then
-				if speed > -reverseSpeedLimit then
-					acceleration = -throttle * 6
-				end
-			elseif throttle > 0 then
-				local powerFade = math.clamp((engineSpecification.redlineRPM - wheelRPM) / 600, 0, 1)
-				local lowRevs = math.clamp(0.7 + 0.3 * wheelRPM / 3500, 0.7, 1)
-				acceleration = throttle * gearData.acceleration * powerFade * lowRevs
-			elseif math.abs(speed) > 0.5 then
-				acceleration = -math.sign(speed) * engineBrakeDeceleration
-			end
-		elseif occupant then
-			local result = engine.step(state, {
-				throttle = throttle,
-				fuelAvailable = true,
-				ignitionEnabled = ignitionEnabled,
-				starterTorqueNm = 0,
-				drivetrainTorqueNm = 0,
-				deltaTimeSeconds = deltaTime,
-			})
-			state = result.state
+		throttleOpen = approach(throttleOpen, if braking then 0 else math.max(input.throttle, 0), throttleResponse * deltaTime)
+		local clutchPulled = input.clutch or reversing or os.clock() < shiftUntil
+		local result = drivetrain.step({
+			throttle = throttleOpen,
+			clutchPulled = clutchPulled,
+			gear = gear,
+			speed = speed * metersPerStud,
+			slope = -pitch,
+			braking = braking,
+			occupied = occupant ~= nil,
+			deltaTime = deltaTime,
+		})
+		if reversing and occupant then
+			-- Paddling backwards with both feet.
+			speed = approach(speed, input.throttle * reverseSpeedLimit * 0.5, 5 * deltaTime)
+		else
+			speed = result.speed / metersPerStud
 		end
-
-		speed += acceleration * deltaTime
-		local resistance = rollingDrag + airDrag * math.abs(speed)
-		if braking then
-			resistance += brakeDeceleration
-		end
-		-- Resistance stops at zero, so it can never push the bike backwards.
-		speed = approach(speed, 0, resistance * deltaTime)
 		if not occupant then
 			speed = 0
 		end
@@ -1136,9 +1061,10 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			sidecarJoint.C0 = (sidecarBase + Vector3.new(0, sideTravel, 0)) * CFrame.Angles(wheelAngle, 0, 0)
 		end
 
-		vehicle:SetAttribute("EngineRunning", state.running)
-		vehicle:SetAttribute("EngineRPM", math.floor(state.rpm))
-		vehicle:SetAttribute("ClutchEngaged", clutchEngaged)
+		vehicle:SetAttribute("EngineRunning", result.running)
+		vehicle:SetAttribute("EngineRPM", math.floor(result.rpm))
+		vehicle:SetAttribute("ClutchEngaged", result.engagement > 0.95)
+		vehicle:SetAttribute("EngineTemp", math.floor(result.temperature))
 		vehicle:SetAttribute("SpeedKmh", math.floor(math.abs(speed) * kilometersPerHourPerStudPerSecond + 0.5))
 	end)
 

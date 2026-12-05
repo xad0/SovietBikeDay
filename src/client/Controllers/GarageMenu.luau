@@ -11,7 +11,7 @@ local GarageMenu = {}
 
 local TABS = { "All", "Mopeds", "Motorcycles", "Sidecars" }
 local TOP_SPEED_SCALE = 130
-local PULL_SCALE = 26
+local POWER_SCALE = 40
 
 function GarageMenu.start()
 	local remote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Garage") :: RemoteEvent
@@ -91,7 +91,7 @@ function GarageMenu.start()
 		}, card)
 		local top = spec.topSpeeds[#spec.topSpeeds]
 		statBar(card, 50, "Top speed", top / TOP_SPEED_SCALE, string.format("%d km/h · %d gears", top, #spec.topSpeeds))
-		statBar(card, 80, "Pull", spec.acceleration[1] / PULL_SCALE, if spec.sidecar then "3 wheels" elseif spec.pedals then "pedals" else spec.engine)
+		statBar(card, 80, "Power", spec.powerHp / POWER_SCALE, string.format("%g hp · %d kg", spec.powerHp, spec.massKg))
 		local ride = Theme.button({
 			Position = UDim2.fromOffset(10, 116), Size = UDim2.fromOffset(186, 36),
 			BackgroundColor3 = Theme.red, Text = "RIDE",
