@@ -1,5 +1,5 @@
 --!strict
--- Server-owned first playable Delta loop. Roblox Studio play testing is still
+-- Server-owned driving loop for every vehicle in the roster. Roblox Studio play testing is still
 -- needed to tune the physical assembly and verify device-specific controls.
 
 local Players = game:GetService("Players")
@@ -9,6 +9,7 @@ local Workspace = game:GetService("Workspace")
 
 local EngineModel = require(ReplicatedStorage.Shared.Simulation.EngineModel)
 local Units = require(ReplicatedStorage.Shared.Simulation.Units)
+local VehicleRoster = require(ReplicatedStorage.Shared.VehicleDefinitions.VehicleRoster)
 
 local DeltaRuntime = {}
 
@@ -38,11 +39,6 @@ local engineSpecification = {
 local engine = EngineModel.new(engineSpecification)
 
 -- Arcade drivetrain. Speeds are studs/s (about 1 km/h each).
-local gears = {
-	[1] = { ratio = 22, acceleration = 14 }, -- tops out near 29 km/h
-	[2] = { ratio = 13, acceleration = 10 }, -- tops out near 49 km/h
-	[3] = { ratio = 10, acceleration = 7.5 }, -- tops out near 62 km/h
-}
 local launchRPM = 2800
 local brakeDeceleration = 22
 local engineBrakeDeceleration = 3
@@ -53,10 +49,27 @@ local maxSteerDegrees = 28
 local steerResponse = 4 -- how fast the handlebars move, in full locks per second
 local maxYawRate = 1.7 -- radians per second at low speed
 
-local mopedScale = 1.4
-local wheelRadiusStuds = 0.775 * mopedScale
 local kilometersPerHourPerStudPerSecond = 0.28 * 3.6
-local wheelBaseStuds = 3.5 * mopedScale
+local wheelRadiusUnits = 0.775
+local wheelBaseUnits = 3.5
+
+-- Size of the vehicle being built. createVehicle sets it and never yields.
+local buildScale = 1.4
+
+type Gear = { ratio: number, acceleration: number }
+
+local function makeGears(spec: VehicleRoster.VehicleSpec): { Gear }
+	local gears: { Gear } = {}
+	for index, topSpeed in ipairs(spec.topSpeeds) do
+		local wheelRadius = wheelRadiusUnits * spec.scale
+		local studsPerSecond = topSpeed / kilometersPerHourPerStudPerSecond
+		gears[index] = {
+			ratio = engineSpecification.redlineRPM / (studsPerSecond / wheelRadius * Units.RAD_PER_SECOND_TO_RPM),
+			acceleration = spec.acceleration[index],
+		}
+	end
+	return gears
+end
 
 local function approach(value: number, target: number, step: number): number
 	return if value < target then math.min(value + step, target) else math.max(value - step, target)
@@ -110,11 +123,11 @@ local function makeLocalPart(
 	material: Enum.Material,
 	shape: Enum.PartType?
 ): BasePart
-	local scaledOffset = CFrame.new(offset.Position * mopedScale) * offset.Rotation
+	local scaledOffset = CFrame.new(offset.Position * buildScale) * offset.Rotation
 	local part = makePart(
 		model,
 		name,
-		size * mopedScale,
+		size * buildScale,
 		parent.CFrame * scaledOffset,
 		color,
 		material,
@@ -167,10 +180,11 @@ local function makeJoint(name: string, part0: BasePart, part1: BasePart): Motor6
 	return joint
 end
 
-local function createMoped(spawnCFrame: CFrame): Model
+local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFrame): Model
+	buildScale = spec.scale
 	local model = Instance.new("Model")
-	model.Name = "Delta RMR 24"
-	model:SetAttribute("VehicleId", "Moped_Delta_50cc")
+	model.Name = spec.name
+	model:SetAttribute("VehicleId", spec.id)
 	model:SetAttribute("EngineRunning", false)
 	model:SetAttribute("EngineRPM", 0)
 	model:SetAttribute("SpeedKmh", 0)
@@ -191,8 +205,8 @@ local function createMoped(spawnCFrame: CFrame): Model
 	root.Parent = model
 	model.PrimaryPart = root
 
-	local red = Color3.fromRGB(132, 47, 42)
-	local darkRed = Color3.fromRGB(91, 35, 33)
+	local paint = spec.paint
+	local trim = spec.trim
 	local silver = Color3.fromRGB(153, 158, 156)
 	local chrome = Color3.fromRGB(187, 190, 187)
 	local black = Color3.fromRGB(43, 43, 40)
@@ -218,8 +232,8 @@ local function createMoped(spawnCFrame: CFrame): Model
 	local steeringHead = makePart(
 		model,
 		"SteeringHead",
-		Vector3.new(0.22, 0.22, 0.22) * mopedScale,
-		root.CFrame * CFrame.new(steeringOffset * mopedScale),
+		Vector3.new(0.22, 0.22, 0.22) * buildScale,
+		root.CFrame * CFrame.new(steeringOffset * buildScale),
 		black,
 		Enum.Material.Metal,
 		Enum.PartType.Ball
@@ -231,8 +245,8 @@ local function createMoped(spawnCFrame: CFrame): Model
 	local forkLower = makePart(
 		model,
 		"FrontForkLower",
-		Vector3.new(0.18, 0.18, 0.18) * mopedScale,
-		root.CFrame * CFrame.new(forkLowerOffset * mopedScale),
+		Vector3.new(0.18, 0.18, 0.18) * buildScale,
+		root.CFrame * CFrame.new(forkLowerOffset * buildScale),
 		black,
 		Enum.Material.Metal,
 		Enum.PartType.Ball
@@ -244,8 +258,8 @@ local function createMoped(spawnCFrame: CFrame): Model
 	local swingarm = makePart(
 		model,
 		"RearSwingarm",
-		Vector3.new(0.18, 0.18, 0.18) * mopedScale,
-		root.CFrame * CFrame.new(swingarmOffset * mopedScale),
+		Vector3.new(0.18, 0.18, 0.18) * buildScale,
+		root.CFrame * CFrame.new(swingarmOffset * buildScale),
 		black,
 		Enum.Material.Metal,
 		Enum.PartType.Ball
@@ -259,15 +273,14 @@ local function createMoped(spawnCFrame: CFrame): Model
 	local function addWheel(
 		name: string,
 		parent: BasePart,
-		axleOffset: Vector3,
 		rootOffset: Vector3,
 		isRear: boolean
 	): BasePart
 		local wheel = makePart(
 			model,
 			name,
-			Vector3.new(0.36, 1.55, 1.55) * mopedScale,
-			root.CFrame * CFrame.new(rootOffset * mopedScale),
+			Vector3.new(0.36, 1.55, 1.55) * buildScale,
+			root.CFrame * CFrame.new(rootOffset * buildScale),
 			rubber,
 			Enum.Material.Rubber,
 			Enum.PartType.Cylinder
@@ -342,20 +355,8 @@ local function createMoped(spawnCFrame: CFrame): Model
 		return wheel
 	end
 
-	local frontWheel = addWheel(
-		"Wheel",
-		forkLower,
-		Vector3.new(0, -0.975, 0.3),
-		Vector3.new(0, -0.225, 1.75),
-		false
-	)
-	local rearWheel = addWheel(
-		"Wheel",
-		swingarm,
-		Vector3.new(0, -0.645, -1.25),
-		Vector3.new(0, -0.225, -1.75),
-		true
-	)
+	addWheel("Wheel", forkLower, Vector3.new(0, -0.225, 1.75), false)
+	addWheel("Wheel", swingarm, Vector3.new(0, -0.225, -1.75), true)
 
 	for _, side in ipairs({-1, 1}) do
 		local x = side * 0.24
@@ -386,9 +387,9 @@ local function createMoped(spawnCFrame: CFrame): Model
 		model,
 		root,
 		"FuelTank",
-		Vector3.new(0.92, 0.46, 1.52),
+		spec.tank,
 		CFrame.new(0, 1.47, 0.0) * CFrame.Angles(math.rad(-5), 0, 0),
-		red,
+		paint,
 		Enum.Material.SmoothPlastic,
 		Enum.PartType.Ball
 	)
@@ -408,7 +409,7 @@ local function createMoped(spawnCFrame: CFrame): Model
 			root,
 			"TankKneePad",
 			Vector3.new(0.035, 0.3, 0.48),
-			CFrame.new(side * 0.41, 1.4, 0.0) * CFrame.Angles(0, 0, math.rad(side * 8)),
+			CFrame.new(side * (spec.tank.X / 2 - 0.05), 1.4, 0.0) * CFrame.Angles(0, 0, math.rad(side * 8)),
 			black,
 			Enum.Material.Rubber,
 			Enum.PartType.Ball
@@ -417,10 +418,10 @@ local function createMoped(spawnCFrame: CFrame): Model
 			model,
 			root,
 			"TankPinstripe",
-			Vector3.new(side * 0.405, 1.47, 0.31),
-			Vector3.new(side * 0.405, 1.44, -0.25),
+			Vector3.new(side * (spec.tank.X / 2 - 0.055), 1.47, 0.31),
+			Vector3.new(side * (spec.tank.X / 2 - 0.055), 1.44, -0.25),
 			0.012,
-			cream,
+			trim,
 			Enum.Material.SmoothPlastic
 		)
 	end
@@ -469,83 +470,93 @@ local function createMoped(spawnCFrame: CFrame): Model
 			Enum.PartType.Cylinder
 		)
 	end
-	for fin = 0, 4 do
-		makeBeam(
+	if spec.engine == "single" then
+		for fin = 0, 4 do
+			makeBeam(
+				model,
+				root,
+				"CylinderCoolingFin",
+				Vector3.new(-0.23, 0.78 + fin * 0.07, 0.2),
+				Vector3.new(0.23, 0.78 + fin * 0.07, 0.2),
+				0.022,
+				silver,
+				Enum.Material.Metal
+			)
+		end
+		makeBeam(model, root, "CylinderBarrel", Vector3.new(0, 0.65, 0.18), Vector3.new(0, 1.1, 0.42), 0.19, silver, Enum.Material.Metal)
+		makeLocalPart(
 			model,
 			root,
-			"CylinderCoolingFin",
-			Vector3.new(-0.23, 0.78 + fin * 0.07, 0.2),
-			Vector3.new(0.23, 0.78 + fin * 0.07, 0.2),
-			0.022,
+			"EngineHead",
+			Vector3.new(0.46, 0.3, 0.42),
+			CFrame.new(0, 1.08, 0.42),
 			silver,
-			Enum.Material.Metal
+			Enum.Material.Metal,
+			Enum.PartType.Block
 		)
+		makeLocalPart(
+			model,
+			root,
+			"SparkPlug",
+			Vector3.new(0.17, 0.08, 0.08),
+			CFrame.new(0, 1.27, 0.42) * CFrame.Angles(0, 0, math.pi / 2),
+			cream,
+			Enum.Material.Metal,
+			Enum.PartType.Cylinder
+		)
+		makeLocalPart(
+			model,
+			root,
+			"Carburetor",
+			Vector3.new(0.24, 0.25, 0.24),
+			CFrame.new(0, 0.72, -0.37),
+			silver,
+			Enum.Material.Metal,
+			Enum.PartType.Ball
+		)
+		makeLocalPart(
+			model,
+			root,
+			"CarburetorBowl",
+			Vector3.new(0.12, 0.15, 0.15),
+			CFrame.new(0, 0.56, -0.38) * CFrame.Angles(0, 0, math.pi / 2),
+			chrome,
+			Enum.Material.Metal,
+			Enum.PartType.Cylinder
+		)
+	else
+		-- Twins stand side by side; boxers stick out sideways into the wind.
+		local boxer = spec.engine == "boxer"
+		for _, side in ipairs({-1, 1}) do
+			local base = if boxer then Vector3.new(side * 0.3, 0.56, 0.05) else Vector3.new(side * 0.17, 0.65, 0.18)
+			local tip = if boxer then Vector3.new(side * 0.72, 0.6, 0.05) else Vector3.new(side * 0.19, 1.1, 0.42)
+			makeBeam(model, root, "CylinderBarrel", base, tip, 0.14, silver, Enum.Material.Metal)
+			for fin = 1, 4 do
+				local centre = base:Lerp(tip, fin / 4.5)
+				local axis = (tip - base).Unit
+				makeBeam(model, root, "CylinderCoolingFin", centre - axis * 0.015, centre + axis * 0.015, 0.19, silver, Enum.Material.Metal)
+			end
+			makeBeam(model, root, "EngineHead", tip, tip + (tip - base).Unit * 0.13, 0.17, chrome, Enum.Material.Metal)
+		end
 	end
-	makeBeam(model, root, "CylinderBarrel", Vector3.new(0, 0.65, 0.18), Vector3.new(0, 1.1, 0.42), 0.19, silver, Enum.Material.Metal)
-	makeLocalPart(
-		model,
-		root,
-		"EngineHead",
-		Vector3.new(0.46, 0.3, 0.42),
-		CFrame.new(0, 1.08, 0.42),
-		silver,
-		Enum.Material.Metal,
-		Enum.PartType.Block
-	)
-	makeLocalPart(
-		model,
-		root,
-		"SparkPlug",
-		Vector3.new(0.17, 0.08, 0.08),
-		CFrame.new(0, 1.27, 0.42) * CFrame.Angles(0, 0, math.pi / 2),
-		cream,
-		Enum.Material.Metal,
-		Enum.PartType.Cylinder
-	)
-	makeLocalPart(
-		model,
-		root,
-		"Carburetor",
-		Vector3.new(0.24, 0.25, 0.24),
-		CFrame.new(0, 0.72, -0.37),
-		silver,
-		Enum.Material.Metal,
-		Enum.PartType.Ball
-	)
-	makeLocalPart(
-		model,
-		root,
-		"CarburetorBowl",
-		Vector3.new(0.12, 0.15, 0.15),
-		CFrame.new(0, 0.56, -0.38) * CFrame.Angles(0, 0, math.pi / 2),
-		chrome,
-		Enum.Material.Metal,
-		Enum.PartType.Cylinder
-	)
 
-	makeBeam(model, root, "ExhaustHeader", Vector3.new(0.12, 0.76, 0.34), Vector3.new(0.37, 0.56, 0.18), 0.055, chrome, Enum.Material.Metal)
-	makeBeam(model, root, "ExhaustFrontPipe", Vector3.new(0.37, 0.56, 0.18), Vector3.new(0.43, 0.48, -0.32), 0.065, chrome, Enum.Material.Metal)
-	makeLocalPart(
-		model,
-		root,
-		"ExhaustMuffler",
-		Vector3.new(1.44, 0.22, 0.22),
-		CFrame.new(0.43, 0.49, -1.08) * CFrame.Angles(0, math.pi / 2, 0),
-		silver,
-		Enum.Material.Metal,
-		Enum.PartType.Cylinder
-	)
-	makeLocalPart(
-		model,
-		root,
-		"ExhaustEnd",
-		Vector3.new(0.12, 0.15, 0.15),
-		CFrame.new(0.43, 0.49, -1.88) * CFrame.Angles(0, math.pi / 2, 0),
-		black,
-		Enum.Material.Metal,
-		Enum.PartType.Cylinder
-	)
-	makeBeam(model, root, "ExhaustMount", Vector3.new(0.35, 0.7, -0.62), Vector3.new(0.45, 0.62, -0.72), 0.025, black, Enum.Material.Metal)
+	local exhaustSides = if spec.exhausts == 2 then { -1, 1 } else { 1 }
+	for _, side in ipairs(exhaustSides) do
+		makeBeam(model, root, "ExhaustHeader", Vector3.new(side * 0.12, 0.76, 0.34), Vector3.new(side * 0.37, 0.56, 0.18), 0.055, chrome, Enum.Material.Metal)
+		makeBeam(model, root, "ExhaustFrontPipe", Vector3.new(side * 0.37, 0.56, 0.18), Vector3.new(side * 0.43, 0.48, -0.32), 0.065, chrome, Enum.Material.Metal)
+		makeBeam(model, root, "ExhaustMuffler", Vector3.new(side * 0.43, 0.49, -0.34), Vector3.new(side * 0.43, 0.49, -1.82), 0.11, silver, Enum.Material.Metal)
+		makeBeam(model, root, "ExhaustEnd", Vector3.new(side * 0.43, 0.49, -1.82), Vector3.new(side * 0.43, 0.49, -1.94), 0.075, black, Enum.Material.Metal)
+		makeBeam(model, root, "ExhaustMount", Vector3.new(side * 0.35, 0.7, -0.62), Vector3.new(side * 0.45, 0.62, -0.72), 0.025, black, Enum.Material.Metal)
+	end
+
+	if spec.pedals then
+		makeBeam(model, root, "PedalAxle", Vector3.new(-0.5, 0.34, -0.18), Vector3.new(0.5, 0.34, -0.18), 0.035, chrome, Enum.Material.Metal)
+		for _, side in ipairs({-1, 1}) do
+			local crankEnd = Vector3.new(side * 0.5, 0.34 - side * 0.24, -0.18 + side * 0.16)
+			makeBeam(model, root, "PedalCrank", Vector3.new(side * 0.5, 0.34, -0.18), crankEnd, 0.03, chrome, Enum.Material.Metal)
+			makeBeam(model, root, "Pedal", crankEnd, crankEnd + Vector3.new(side * 0.22, 0, 0), 0.05, rubber, Enum.Material.Rubber)
+		end
+	end
 
 	for _, side in ipairs({-1, 1}) do
 		makeLocalPart(
@@ -554,7 +565,7 @@ local function createMoped(spawnCFrame: CFrame): Model
 			"SideCover",
 			Vector3.new(0.08, 0.46, 0.65),
 			CFrame.new(side * 0.29, 1.03, -0.48) * CFrame.Angles(0, math.rad(side * 4), math.rad(side * 8)),
-			darkRed,
+			trim,
 			Enum.Material.SmoothPlastic,
 			Enum.PartType.Ball
 		)
@@ -597,8 +608,9 @@ local function createMoped(spawnCFrame: CFrame): Model
 		end
 	end
 
-	addFender(forkLower, Vector3.new(0, -0.975, 0.3), red, "FrontMudguard")
-	addFender(root, Vector3.new(0, -0.225, -1.75), red, "RearMudguard")
+	local fenderColor = if spec.chromeFenders then chrome else paint
+	addFender(forkLower, Vector3.new(0, -0.975, 0.3), fenderColor, "FrontMudguard")
+	addFender(root, Vector3.new(0, -0.225, -1.75), fenderColor, "RearMudguard")
 
 	for _, side in ipairs({-1, 1}) do
 		makeBeam(model, steeringHead, "Handlebar", Vector3.new(0, 0.38, -0.08), Vector3.new(side * 0.68, 0.38, -0.08), 0.035, chrome, Enum.Material.Metal)
@@ -643,17 +655,17 @@ local function createMoped(spawnCFrame: CFrame): Model
 		CFrame.new(0, 0.25, 0.18),
 		black,
 		Enum.Material.Metal,
-		Enum.PartType.Ball
+		if spec.squareLamp then Enum.PartType.Block else Enum.PartType.Ball
 	)
 	local headlightLens = makeLocalPart(
 		model,
 		steeringHead,
 		"HeadlightLens",
-		Vector3.new(0.07, 0.37, 0.37),
+		Vector3.new(0.07, if spec.squareLamp then 0.32 else 0.37, if spec.squareLamp then 0.44 else 0.37),
 		CFrame.new(0, 0.25, 0.34) * CFrame.Angles(0, -math.pi / 2, 0),
 		cream,
 		Enum.Material.Glass,
-		Enum.PartType.Cylinder
+		if spec.squareLamp then Enum.PartType.Block else Enum.PartType.Cylinder
 	)
 	local headlight = Instance.new("SpotLight")
 	headlight.Name = "Headlight"
@@ -696,10 +708,36 @@ local function createMoped(spawnCFrame: CFrame): Model
 	makeBeam(model, root, "LuggageRackCrossbar", Vector3.new(-0.22, 0.94, -1.62), Vector3.new(0.22, 0.94, -1.62), 0.025, chrome, Enum.Material.Metal)
 	makeBeam(model, root, "LuggageRackCrossbar", Vector3.new(-0.22, 0.94, -1.86), Vector3.new(0.22, 0.94, -1.86), 0.025, chrome, Enum.Material.Metal)
 
+	if spec.sidecar then
+		-- On the rider's right, which is -X because the bike faces +Z.
+		local sideWheel = addWheel("Wheel", root, Vector3.new(-2.35, -0.225, -1.25), false)
+		sideWheel:SetAttribute("Sidecar", true)
+		local joint = root:FindFirstChild("FrontWheelJoint") :: Motor6D
+		joint.Name = "SidecarWheelJoint"
+		local function tubPart(name: string, size: Vector3, offset: Vector3, color: Color3, shape: Enum.PartType?)
+			return makeLocalPart(model, root, name, size, CFrame.new(offset), color, Enum.Material.SmoothPlastic, shape)
+		end
+		tubPart("SidecarFloor", Vector3.new(1.15, 0.12, 2.1), Vector3.new(-1.45, 0.42, -0.45), trim)
+		for _, x in ipairs({ -2.0, -0.9 }) do
+			tubPart("SidecarWall", Vector3.new(0.1, 0.62, 2.1), Vector3.new(x, 0.76, -0.45), paint)
+		end
+		tubPart("SidecarBack", Vector3.new(1.2, 0.8, 0.12), Vector3.new(-1.45, 0.85, -1.5), paint)
+		tubPart("SidecarNose", Vector3.new(1.2, 0.8, 1.1), Vector3.new(-1.45, 0.68, 0.65), paint, Enum.PartType.Ball)
+		tubPart("SidecarSeat", Vector3.new(0.9, 0.18, 0.7), Vector3.new(-1.45, 0.66, -1.05), black)
+		tubPart("SidecarFender", Vector3.new(0.42, 0.08, 1.2), Vector3.new(-2.35, 0.72, -1.25), paint)
+		for _, z in ipairs({ 0.4, -1.25 }) do
+			makeBeam(model, root, "SidecarStrut", Vector3.new(-0.25, 0.38, z), Vector3.new(-2.2, -0.2, z), 0.06, black, Enum.Material.Metal)
+		end
+		local tubCollider = tubPart("SidecarCollider", Vector3.new(1.3, 0.75, 2.8), Vector3.new(-1.5, 0.75, -0.1), black)
+		tubCollider.Transparency = 1
+		tubCollider.CanCollide = true
+	end
+
 	local seat = Instance.new("VehicleSeat")
 	seat.Name = "RiderSeat"
 	seat.Size = Vector3.new(0.8, 0.3, 0.8)
-	seat.CFrame = spawnCFrame * CFrame.new(0, 1.9, -1.15) * CFrame.Angles(0, math.pi, 0)
+	local seatHeight = 1.9 + (spec.scale - 1.4) * 1.32
+	seat.CFrame = spawnCFrame * CFrame.new(0, seatHeight, -1.15 * spec.scale / 1.4) * CFrame.Angles(0, math.pi, 0)
 	seat.Transparency = 1
 	seat.CanCollide = false
 	seat.CanTouch = false
@@ -710,9 +748,9 @@ local function createMoped(spawnCFrame: CFrame): Model
 	weldTo(root, seat)
 
 	local prompt = Instance.new("ProximityPrompt")
-	prompt.Name = "MountMoped"
+	prompt.Name = "MountVehicle"
 	prompt.ActionText = "Mount"
-	prompt.ObjectText = "Delta moped"
+	prompt.ObjectText = spec.name
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
 	prompt.HoldDuration = 0.2
 	prompt.MaxActivationDistance = 9
@@ -757,15 +795,10 @@ local function createMoped(spawnCFrame: CFrame): Model
 	return model
 end
 
-function DeltaRuntime.start(spawnCFrame: CFrame?)
-	local remotes = ReplicatedStorage:FindFirstChild("Remotes") or Instance.new("Folder")
-	remotes.Name = "Remotes"
-	remotes.Parent = ReplicatedStorage
-	local controlRemote = remotes:FindFirstChild("DeltaControl") or Instance.new("RemoteEvent")
-	controlRemote.Name = "DeltaControl"
-	controlRemote.Parent = remotes
-
-	local vehicle = createMoped(spawnCFrame or CFrame.new(-20, 1, 110))
+local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, controlRemote: RemoteEvent)
+	local gears = makeGears(spec)
+	local wheelRadiusStuds = wheelRadiusUnits * spec.scale
+	local wheelBaseStuds = wheelBaseUnits * spec.scale
 	local seat = vehicle:FindFirstChild("RiderSeat") :: VehicleSeat
 	local root = vehicle.PrimaryPart :: BasePart
 	local balance = root:FindFirstChild("UprightBalance") :: AlignOrientation
@@ -790,6 +823,8 @@ function DeltaRuntime.start(spawnCFrame: CFrame?)
 	local lastInputAt = 0
 	local _, targetYaw, _ = root.CFrame:ToOrientation()
 	local pitch = 0
+	local sidecarJoint = vehicle:FindFirstChild("SidecarWheelJoint", true) :: Motor6D?
+	local sidecarBase = if sidecarJoint then sidecarJoint.C0 else CFrame.identity
 	local groundParams = RaycastParams.new()
 	groundParams.FilterType = Enum.RaycastFilterType.Exclude
 	groundParams.RespectCanCollide = true
@@ -969,7 +1004,7 @@ function DeltaRuntime.start(spawnCFrame: CFrame?)
 		-- The bike faces +Z, so a right turn is a negative rotation about +Y.
 		targetYaw -= steerPosition * rolling * yawRate * deltaTime
 		-- Lean into corners, more the faster the bike goes.
-		local targetRoll = steerPosition * math.clamp(speed / 40, -1, 1) * math.rad(22)
+		local targetRoll = if spec.sidecar then 0 else steerPosition * math.clamp(speed / 40, -1, 1) * math.rad(22)
 		roll += (targetRoll - roll) * math.min(deltaTime * 6, 1)
 		balance.CFrame = CFrame.fromOrientation(pitch, targetYaw, roll)
 
@@ -984,6 +1019,9 @@ function DeltaRuntime.start(spawnCFrame: CFrame?)
 		wheelAngle = (wheelAngle + speed / wheelRadiusStuds * deltaTime) % (math.pi * 2)
 		frontWheelJoint.C0 = frontWheelBase * CFrame.Angles(wheelAngle, 0, 0)
 		rearWheelJoint.C0 = rearWheelBase * CFrame.Angles(wheelAngle, 0, 0)
+		if sidecarJoint then
+			sidecarJoint.C0 = sidecarBase * CFrame.Angles(wheelAngle, 0, 0)
+		end
 
 		vehicle:SetAttribute("EngineRunning", state.running)
 		vehicle:SetAttribute("EngineRPM", math.floor(state.rpm))
@@ -991,7 +1029,37 @@ function DeltaRuntime.start(spawnCFrame: CFrame?)
 		vehicle:SetAttribute("SpeedKmh", math.floor(math.abs(speed) * kilometersPerHourPerStudPerSecond + 0.5))
 	end)
 
-	print("[SovietBikeDay] Delta moped spawned. Walk up and press E to mount.")
+end
+
+-- Parks the roster in a row beside the village spawn, every front wheel toward the road.
+local function parkingFrame(spec: VehicleRoster.VehicleSpec, base: CFrame): CFrame
+	local along = base.ZVector
+	local away = Vector3.new(-along.Z, 0, along.X)
+	local position = base.Position + along * spec.slot + away * 4
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { Workspace.Terrain }
+	params.IgnoreWater = true
+	local hit = Workspace:Raycast(Vector3.new(position.X, 1000, position.Z), Vector3.new(0, -2000, 0), params)
+	local groundY = if hit then hit.Position.Y else base.Position.Y - 1.5
+	local parked = Vector3.new(position.X, groundY + spec.scale + 0.15, position.Z)
+	return CFrame.lookAt(parked, parked + away)
+end
+
+function DeltaRuntime.start(spawnCFrame: CFrame?)
+	local remotes = ReplicatedStorage:FindFirstChild("Remotes") or Instance.new("Folder")
+	remotes.Name = "Remotes"
+	remotes.Parent = ReplicatedStorage
+	local controlRemote = (remotes:FindFirstChild("DeltaControl") or Instance.new("RemoteEvent")) :: RemoteEvent
+	controlRemote.Name = "DeltaControl"
+	controlRemote.Parent = remotes
+
+	local base = spawnCFrame or CFrame.new(-20, 1, 110)
+	for _, spec in ipairs(VehicleRoster) do
+		driveVehicle(spec, createVehicle(spec, parkingFrame(spec, base)), controlRemote)
+	end
+
+	print(string.format("[SovietBikeDay] %d vehicles parked. Walk up and press E to mount.", #VehicleRoster))
 end
 
 return table.freeze(DeltaRuntime)

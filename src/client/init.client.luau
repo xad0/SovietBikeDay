@@ -225,7 +225,8 @@ local function updateSeat()
 		ContextActionService:SetDescription("DeltaSteerLeft", "Hold to steer left")
 		ContextActionService:SetDescription("DeltaSteerRight", "Hold to steer right")
 		ContextActionService:SetDescription("DeltaClutch", "Hold while changing gear")
-		label.Text = "DELTA RMR 24\n" .. getControlHints()
+		local model = currentSeat:FindFirstAncestorOfClass("Model")
+		label.Text = (if model then model.Name else "") .. "\n" .. getControlHints()
 	end
 end
 
@@ -275,7 +276,8 @@ RunService.RenderStepped:Connect(function()
 			gearLabel ..= " AUTO"
 		end
 		label.Text = string.format(
-			"DELTA RMR 24  ·  GEAR %s\n%s  ·  %d km/h  ·  %d rpm\n%s",
+			"%s  ·  GEAR %s\n%s  ·  %d km/h  ·  %d rpm\n%s",
+			if model then model.Name else "",
 			gearLabel,
 			if running then "RUNNING" else "ENGINE OFF",
 			speed :: number,
