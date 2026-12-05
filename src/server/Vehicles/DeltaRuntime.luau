@@ -680,9 +680,9 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 	local headlight = Instance.new("SpotLight")
 	headlight.Name = "Headlight"
 	headlight.Face = Enum.NormalId.Right
-	headlight.Range = 34
+	headlight.Range = 55
 	headlight.Angle = 85
-	headlight.Brightness = 1.2
+	headlight.Brightness = 2
 	headlight.Enabled = false
 	headlight.Parent = headlightLens
 	local tailLightLens = makeLocalPart(
