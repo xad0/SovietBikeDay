@@ -3,6 +3,7 @@
 -- needed to tune the physical assembly and verify device-specific controls.
 
 local Players = game:GetService("Players")
+local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -12,6 +13,7 @@ local Suspension = require(ReplicatedStorage.Shared.Simulation.Suspension)
 local VehicleRoster = require(ReplicatedStorage.Shared.VehicleDefinitions.VehicleRoster)
 
 local VehicleDetails = require(script.Parent.VehicleDetails)
+local Progression = require(script.Parent.Parent.Progression)
 
 local DeltaRuntime = {}
 
@@ -235,7 +237,7 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 		local top = Vector3.new(side * 0.27, 1.35, -1.0)
 		local bottom = Vector3.new(side * 0.27, -0.07, -1.35)
 		makeBeam(model, root, "ShockBody", top, top:Lerp(bottom, 0.5), 0.07, chrome, Enum.Material.Metal)
-		makeBeam(model, swingarm, "ShockRod", bottom, bottom:Lerp(top, 0.65), 0.04, silver, Enum.Material.Metal)
+		makeBeam(model, swingarm, "ShockRod", bottom - swingarmOffset, bottom:Lerp(top, 0.65) - swingarmOffset, 0.04, silver, Enum.Material.Metal)
 		local upper = Instance.new("Attachment")
 		upper.Name = "ShockTop"
 		upper.Position = top * buildScale
@@ -728,8 +730,8 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 	end
 	makeBeam(model, root, "GrabRailBack", Vector3.new(-0.27, 1.46, -1.78), Vector3.new(0.27, 1.46, -1.78), 0.03, chrome, Enum.Material.Metal)
 	makeBeam(model, root, "TankStripe", Vector3.new(0, 1.47 + spec.tank.Y / 2 - 0.015, 0.45), Vector3.new(0, 1.47 + spec.tank.Y / 2 - 0.015, -0.4), 0.03, trim, Enum.Material.SmoothPlastic)
-	makeBeam(model, swingarm, "Chain", Vector3.new(0.26, 0.44, -0.3), Vector3.new(0.26, -0.08, -1.75), 0.028, black, Enum.Material.Metal)
-	makeBeam(model, swingarm, "Chain", Vector3.new(0.26, 0.2, -0.3), Vector3.new(0.26, -0.37, -1.75), 0.028, black, Enum.Material.Metal)
+	makeBeam(model, swingarm, "Chain", Vector3.new(0.26, 0.44, -0.3) - swingarmOffset, Vector3.new(0.26, -0.08, -1.75) - swingarmOffset, 0.028, black, Enum.Material.Metal)
+	makeBeam(model, swingarm, "Chain", Vector3.new(0.26, 0.2, -0.3) - swingarmOffset, Vector3.new(0.26, -0.37, -1.75) - swingarmOffset, 0.028, black, Enum.Material.Metal)
 	makeLocalPart(model, steeringHead, "HeadlightRim", Vector3.new(0.05, 0.43, 0.43), CFrame.new(0, 0.25, 0.31) * CFrame.Angles(0, -math.pi / 2, 0), chrome, Enum.Material.Metal, if spec.squareLamp then Enum.PartType.Block else Enum.PartType.Cylinder)
 	makeLocalPart(model, steeringHead, "Speedometer", Vector3.new(0.08, 0.2, 0.2), CFrame.new(0, 0.52, 0.08) * CFrame.Angles(0, 0, math.pi / 2), black, Enum.Material.Metal, Enum.PartType.Cylinder)
 
@@ -823,7 +825,16 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 	local frontWheelBase = frontWheelJoint.C0
 	local rearWheelBase = rearWheelJoint.C0
 	local steerPosition = 0
-	local setup = Suspension.setups[spec.category]
+	local factorySetup = Suspension.setups[spec.category]
+	local function buildSetup(): Suspension.Setup
+		local level = tuning.suspension or 0
+		local built = table.clone(factorySetup)
+		built.damping += 0.07 * level
+		built.bumpTravel *= 1 + 0.1 * level
+		built.droopTravel *= 1 + 0.1 * level
+		return built
+	end
+	local setup = buildSetup()
 	local frontSuspension = vehicle:FindFirstChild("FrontSuspensionJoint", true) :: Motor6D
 	local rearSuspension = root:FindFirstChild("RearSuspensionJoint") :: Motor6D
 	local frontSuspensionBase = frontSuspension.C0
@@ -839,16 +850,32 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 	local lastShiftAt = 0
 	local headlight = vehicle:FindFirstChild("Headlight", true) :: SpotLight
 	local brakeLight = vehicle:FindFirstChild("BrakeLight", true) :: PointLight
+	local tuning: { [string]: number } = {}
+	local function readTuning()
+		local encoded = vehicle:GetAttribute("Tuning")
+		tuning = if type(encoded) == "string" then HttpService:JSONDecode(encoded) else {}
+	end
+	readTuning()
 	local function buildDrivetrain()
 		return Drivetrain.new({
 			powerHp = spec.powerHp, massKg = spec.massKg, strokes = if spec.engine == "boxer" then 4 else 2,
 			wheelRadiusM = wheelRadiusStuds * metersPerStud, topSpeeds = spec.topSpeeds, pedals = spec.pedals,
-		})
+		}, tuning)
 	end
 	local drivetrain = buildDrivetrain()
 	local throttleOpen = 0
 	local shiftUntil = 0
 	vehicle:SetAttribute("Redline", drivetrain.redline)
+	;(connections :: any)[#connections + 1] = vehicle:GetAttributeChangedSignal("Tuning"):Connect(function()
+		local wasRunning = drivetrain.isRunning()
+		readTuning()
+		drivetrain = buildDrivetrain()
+		setup = buildSetup()
+		if wasRunning then
+			drivetrain.start()
+		end
+		vehicle:SetAttribute("Redline", drivetrain.redline)
+	end)
 	local input = { throttle = 0, steer = 0, clutch = false }
 	local gear = 0
 	local lastCommand: { [Player]: number } = {}
@@ -993,7 +1020,8 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 
 		steerPosition = approach(steerPosition, input.steer, steerResponse * deltaTime)
 		local rolling = math.clamp(speed / 8, -1, 1)
-		local yawRate = maxYawRate * (1 - 0.55 * math.clamp(math.abs(speed) / 50, 0, 1))
+		local grip = 1 + 0.06 * (tuning.tyres or 0)
+		local yawRate = maxYawRate * grip * (1 - 0.55 * math.clamp(math.abs(speed) / 50, 0, 1) / grip)
 		-- The bike faces +Z, so a right turn is a negative rotation about +Y.
 		targetYaw -= steerPosition * rolling * yawRate * deltaTime
 		-- Lean into corners, more the faster the bike goes.
@@ -1065,6 +1093,12 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		vehicle:SetAttribute("EngineRPM", math.floor(result.rpm))
 		vehicle:SetAttribute("ClutchEngaged", result.engagement > 0.95)
 		vehicle:SetAttribute("EngineTemp", math.floor(result.temperature))
+		if occupant and result.running and speed > 3 then
+			local rider = Players:GetPlayerFromCharacter(occupant.Parent)
+			if rider then
+				Progression.addDistance(rider, speed * deltaTime)
+			end
+		end
 		vehicle:SetAttribute("SpeedKmh", math.floor(math.abs(speed) * kilometersPerHourPerStudPerSecond + 0.5))
 	end)
 
@@ -1175,6 +1209,7 @@ local function spawnFor(player: Player, id: any, controlRemote: RemoteEvent): (b
 
 	local vehicle = createVehicle(spec, frame)
 	vehicle:SetAttribute("OwnerUserId", player.UserId)
+	vehicle:SetAttribute("Tuning", HttpService:JSONEncode(Progression.tuning(player, spec.id)))
 	owned[player] = vehicle
 	driveVehicle(spec, vehicle, controlRemote)
 	task.delay(0.25, function()
@@ -1218,8 +1253,19 @@ function DeltaRuntime.start()
 	local controlRemote = getRemote(remotes, "DeltaControl")
 	local garageRemote = getRemote(remotes, "Garage")
 
-	garageRemote.OnServerEvent:Connect(function(player, action, id)
-		if action == "spawn" then
+	garageRemote.OnServerEvent:Connect(function(player, action, id, upgradeId)
+		if action == "buy" then
+			local spec = findSpec(id)
+			if not spec then
+				return
+			end
+			local ok, message = Progression.buy(player, spec.id, spec.category, upgradeId)
+			local vehicle = owned[player]
+			if ok and vehicle and vehicle:GetAttribute("VehicleId") == spec.id then
+				vehicle:SetAttribute("Tuning", HttpService:JSONEncode(Progression.tuning(player, spec.id)))
+			end
+			garageRemote:FireClient(player, ok, message, true)
+		elseif action == "spawn" then
 			garageRemote:FireClient(player, spawnFor(player, id, controlRemote))
 		elseif action == "remove" then
 			removeVehicle(player)

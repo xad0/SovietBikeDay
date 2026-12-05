@@ -2,10 +2,14 @@
 -- The spawn menu: pick any vehicle in the roster and the server brings it to you.
 
 local ContextActionService = game:GetService("ContextActionService")
+local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Theme = require(script.Parent.Theme)
 local VehicleRoster = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("VehicleDefinitions"):WaitForChild("VehicleRoster"))
+
+local Upgrades = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Progression"):WaitForChild("Upgrades"))
 
 local GarageMenu = {}
 
@@ -37,11 +41,76 @@ function GarageMenu.start()
 	}, gui)
 	Theme.fitScale(window, 700, 480)
 	Theme.text({
-		Position = UDim2.fromOffset(20, 12), Size = UDim2.fromOffset(300, 30), Text = "GARAGE",
+		Position = UDim2.fromOffset(20, 12), Size = UDim2.fromOffset(150, 30), Text = "GARAGE",
 		Font = Enum.Font.GothamBlack, TextSize = 24, TextXAlignment = Enum.TextXAlignment.Left,
 	}, window)
 	local close = Theme.button({ Position = UDim2.new(1, -52, 0, 12), Size = UDim2.fromOffset(38, 32), Text = "X" }, window)
 	local putAway = Theme.button({ Position = UDim2.new(1, -200, 0, 12), Size = UDim2.fromOffset(138, 32), Text = "Put away mine", TextSize = 13 }, window)
+
+	local player = Players.LocalPlayer
+	local wallet = Theme.text({
+		Position = UDim2.fromOffset(180, 14), Size = UDim2.fromOffset(280, 28), TextColor3 = Theme.amber,
+		Font = Enum.Font.GothamBold, TextSize = 16, TextXAlignment = Enum.TextXAlignment.Left,
+	}, window)
+
+	-- Upgrade shop for one vehicle, laid over the vehicle list.
+	local shop = Theme.panelFrame({
+		Position = UDim2.fromOffset(16, 54), Size = UDim2.new(1, -32, 1, -70),
+		Visible = false, Active = true, ZIndex = 5,
+	}, window)
+	local shopTitle = Theme.text({
+		Position = UDim2.fromOffset(14, 8), Size = UDim2.new(1, -120, 0, 28), Font = Enum.Font.GothamBlack,
+		TextSize = 18, TextXAlignment = Enum.TextXAlignment.Left,
+	}, shop)
+	local back = Theme.button({ Position = UDim2.new(1, -92, 0, 8), Size = UDim2.fromOffset(80, 28), Text = "Back" }, shop)
+	local shopVehicle: any = nil
+	local rows: { { upgrade: any, info: TextLabel, buy: TextButton } } = {}
+	for index, upgrade in ipairs(Upgrades.list) do
+		local row = Theme.panelFrame({
+			Position = UDim2.fromOffset(12, 44 + (index - 1) * 47), Size = UDim2.new(1, -24, 0, 42),
+			BackgroundColor3 = Theme.raised,
+		}, shop)
+		local info = Theme.text({
+			Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -170, 1, 0), TextSize = 13,
+			TextXAlignment = Enum.TextXAlignment.Left,
+		}, row)
+		local buy = Theme.button({
+			Position = UDim2.new(1, -148, 0, 6), Size = UDim2.fromOffset(138, 30), BackgroundColor3 = Theme.red, Text = "",
+		}, row)
+		buy.Activated:Connect(function()
+			if shopVehicle then
+				remote:FireServer("buy", shopVehicle.id, upgrade.id)
+			end
+		end)
+		rows[index] = { upgrade = upgrade, info = info, buy = buy }
+	end
+
+	local function refreshShop()
+		local rubles = (player:GetAttribute("Rubles") or 0) :: number
+		wallet.Text = `{rubles} rubles · ride to earn more`
+		local spec = shopVehicle
+		if not spec then
+			return
+		end
+		local encoded = player:GetAttribute("Upgrades")
+		local owned = if type(encoded) == "string" then HttpService:JSONDecode(encoded) else {}
+		local tuning = owned[spec.id] or {}
+		shopTitle.Text = `UPGRADES · {spec.name}`
+		for _, row in ipairs(rows) do
+			local level = tuning[row.upgrade.id] or 0
+			local price = Upgrades.price(row.upgrade, spec.category, level)
+			row.info.Text = `{row.upgrade.name}  [{level}/{#row.upgrade.prices}]  ·  {row.upgrade.effect}`
+			row.buy.Text = if price then `BUY  {price} rub` else "MAXED"
+			row.buy.BackgroundColor3 = if price and rubles >= price then Theme.red else Theme.panel
+		end
+	end
+	player:GetAttributeChangedSignal("Rubles"):Connect(refreshShop)
+	player:GetAttributeChangedSignal("Upgrades"):Connect(refreshShop)
+	back.Activated:Connect(function()
+		shop.Visible = false
+		shopVehicle = nil
+	end)
+	refreshShop()
 
 	local list = Theme.make("ScrollingFrame", {
 		Position = UDim2.fromOffset(16, 100), Size = UDim2.new(1, -32, 1, -116),
@@ -93,9 +162,18 @@ function GarageMenu.start()
 		statBar(card, 50, "Top speed", top / TOP_SPEED_SCALE, string.format("%d km/h · %d gears", top, #spec.topSpeeds))
 		statBar(card, 80, "Power", spec.powerHp / POWER_SCALE, string.format("%g hp · %d kg", spec.powerHp, spec.massKg))
 		local ride = Theme.button({
-			Position = UDim2.fromOffset(10, 116), Size = UDim2.fromOffset(186, 36),
+			Position = UDim2.fromOffset(10, 116), Size = UDim2.fromOffset(100, 36),
 			BackgroundColor3 = Theme.red, Text = "RIDE",
 		}, card)
+		local tune = Theme.button({
+			Position = UDim2.fromOffset(116, 116), Size = UDim2.fromOffset(80, 36),
+			BackgroundColor3 = Theme.panel, Text = "UPGRADE", TextSize = 11,
+		}, card)
+		tune.Activated:Connect(function()
+			shopVehicle = spec
+			shop.Visible = true
+			refreshShop()
+		end)
 		ride.Activated:Connect(function()
 			remote:FireServer("spawn", spec.id)
 		end)
@@ -140,8 +218,8 @@ function GarageMenu.start()
 	end, false, Enum.KeyCode.M)
 
 	local toastNumber = 0
-	remote.OnClientEvent:Connect(function(ok: boolean, message: string)
-		if ok then
+	remote.OnClientEvent:Connect(function(ok: boolean, message: string, keepOpen: boolean?)
+		if ok and not keepOpen then
 			setOpen(false)
 		end
 		toastNumber += 1
