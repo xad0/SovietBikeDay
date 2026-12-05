@@ -82,6 +82,23 @@ end
 -- =============================================================================
 -- UTILITY POLES & OVERHEAD WIRES ALONG ROADS
 -- =============================================================================
+-- True when a spot is clear of every road and its shoulder, including at junctions.
+local function isOffRoads(spot: Vector3): boolean
+	for id, road in pairs(RoadNetworkData.getAllRoads()) do
+		local limit = road.width * 0.5 + 5
+		for segment = 1, #road.points - 1 do
+			local steps = math.ceil((road.points[segment + 1] - road.points[segment]).Magnitude / 4)
+			for step = 0, steps do
+				local point = RoadNetworkData.evaluateSegment(id, segment, step / steps)
+				if (point.X - spot.X) ^ 2 + (point.Z - spot.Z) ^ 2 < limit * limit then
+					return false
+				end
+			end
+		end
+	end
+	return true
+end
+
 function SettlementEnvironment.buildUtilityPoles(parent: Instance)
 	local poleFolder = getOrCreateFolder("UtilityPoles", parent)
 	local wireFolder = getOrCreateFolder("Wires", parent)
@@ -95,20 +112,13 @@ function SettlementEnvironment.buildUtilityPoles(parent: Instance)
 
 		local pts = road.points
 		for i = 1, #pts - 1 do
-			local p1 = pts[i]
-			local p2 = pts[i + 1]
-			local segVec = p2 - p1
-			local segLen = segVec.Magnitude
-			local tangent = Vector3.new(segVec.X, 0, segVec.Z).Unit
-			local roadside = Vector3.new(-tangent.Z, 0, tangent.X)
-
-			-- Place poles at ~75 stud intervals along the roadside (18 studs from road center)
-			local steps = math.max(1, math.round(segLen / 75))
-			for s = 0, steps - 1 do
-				local t = s / steps
-				local roadPt = p1 + segVec * t
-				local offset = roadPt + roadside * (road.width * 0.5 + 4.5)
-				local groundY = raycastTerrain(offset.X, offset.Z)
+			-- Follow the curved road itself; the straight line between waypoints cuts across it.
+			local steps = math.max(1, math.round((pts[i + 1] - pts[i]).Magnitude / 75))
+			for step = 0, steps - 1 do
+				local roadPoint, tangent = RoadNetworkData.evaluateSegment(roadId, i, step / steps)
+				local roadside = Vector3.new(-tangent.Z, 0, tangent.X).Unit
+				local offset = roadPoint + roadside * (road.width * 0.5 + 7)
+				local groundY = if isOffRoads(offset) then raycastTerrain(offset.X, offset.Z) else nil
 				if groundY then
 					table.insert(polePositions, Vector3.new(offset.X, groundY, offset.Z))
 				end
