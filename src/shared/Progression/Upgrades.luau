@@ -18,7 +18,7 @@ Upgrades.startingRubles = 150
 Upgrades.studsPerRuble = 12
 
 Upgrades.list = {
-	{ id = "cooling", name = "Cooling fins", effect = "Runs 14°C cooler", prices = { 60, 130, 260 } },
+	{ id = "cooling", name = "Cooling fins", effect = "+18% cooling airflow", prices = { 60, 130, 260 } },
 	{ id = "carb", name = "Carburettor jets", effect = "+3% power per level", prices = { 70, 150, 280 } },
 	{
 		id = "engine", name = "Engine rebore", effect = "+10% power, runs hotter", prices = { 150, 320, 600 },
@@ -57,15 +57,6 @@ function Upgrades.powerMultiplier(tuning: Tuning?): number
 		return if tuning then tuning[id] or 0 else 0
 	end
 	return (1 + 0.1 * level("engine")) * (1 + 0.04 * level("exhaust")) * (1 + 0.03 * level("carb"))
-end
-
--- Extra engine heat (°C) from the power upgrades; cooling fins more than pay for it when the
--- prerequisites are met.
-function Upgrades.extraHeat(tuning: Tuning?): number
-	local function level(id: string): number
-		return if tuning then tuning[id] or 0 else 0
-	end
-	return 6 * level("engine") + 3 * level("exhaust") + 2 * level("carb")
 end
 
 -- nil when the next level of this upgrade may be fitted, otherwise the reason it may not.

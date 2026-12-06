@@ -1163,10 +1163,22 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		local rolling = math.clamp(speed / 8, -1, 1)
 		local grip = 1 + 0.06 * (tuning.tyres or 0)
 		local yawRate = maxYawRate * grip * (1 - 0.55 * math.clamp(math.abs(speed) / 50, 0, 1) / grip)
+		-- Tyres only give so much sideways force: a = speed x turn rate cannot exceed grip x g.
+		-- Past that the bike runs wide instead of turning tighter, and it leans to match.
+		local turnRate = steerPosition * rolling * yawRate
+		local metersPerSecond = math.abs(speed) * metersPerStud
+		-- The handlebar lock sets the tightest circle: about 4.5 m radius.
+		if math.abs(turnRate) * 4.5 > metersPerSecond then
+			turnRate = math.sign(turnRate) * metersPerSecond / 4.5
+		end
+		local lateralLimit = grip * 9.81 * 0.85
+		if metersPerSecond * math.abs(turnRate) > lateralLimit then
+			turnRate = math.sign(turnRate) * lateralLimit / metersPerSecond
+		end
 		-- The bike faces +Z, so a right turn is a negative rotation about +Y.
-		targetYaw -= steerPosition * rolling * yawRate * deltaTime
-		-- Lean into corners, more the faster the bike goes.
-		local targetRoll = if spec.sidecar then 0 else steerPosition * math.clamp(speed / 40, -1, 1) * math.rad(22)
+		targetYaw -= turnRate * deltaTime
+		-- Lean angle that balances the cornering force: tan(lean) = lateral acceleration / g.
+		local targetRoll = if spec.sidecar then 0 else math.clamp(math.atan(metersPerSecond * turnRate / 9.81), -math.rad(40), math.rad(40))
 		roll += (targetRoll - roll) * math.min(deltaTime * 9, 1)
 		-- Weight transfer: the nose dives under braking and lifts under power.
 		local longitudinal = if occupant then math.clamp((speed - lastSpeed) / deltaTime, -35, 25) else 0
@@ -1244,7 +1256,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			if revs > 0.98 and throttleOpen > 0.8 then
 				wear += 1
 			end
-			if result.temperature > 145 then
+			if result.temperature > 165 then
 				wear += 0.6
 			end
 			if wear > 0 then

@@ -45,6 +45,46 @@ function MiniMap.start()
 		return UDim2.fromScale(0.5 + x / WORLD_SIZE, 0.5 + z / WORLD_SIZE)
 	end
 
+	-- Faint kilometre grid, so distances can be judged on the large map.
+	for step = -4, 4 do
+		local at = step * 1000
+		Theme.make("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0), Position = toSheet(at, -WORLD_SIZE / 2), Size = UDim2.new(0, 1, 1, 0),
+			BackgroundColor3 = Color3.fromRGB(96, 110, 78), BorderSizePixel = 0,
+		}, sheet)
+		Theme.make("Frame", {
+			AnchorPoint = Vector2.new(0, 0.5), Position = toSheet(-WORLD_SIZE / 2, at), Size = UDim2.new(1, 0, 0, 1),
+			BackgroundColor3 = Color3.fromRGB(96, 110, 78), BorderSizePixel = 0,
+		}, sheet)
+	end
+
+	-- Landmarks the server announces with workspace attributes: your home and the parts shop.
+	local function landmark(attribute: string, letter: string, color: Color3)
+		local marker = Theme.text({
+			AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(16, 16), Text = letter, TextSize = 11,
+			Font = Enum.Font.GothamBlack, TextColor3 = Theme.panel, Visible = false, ZIndex = 2,
+		}, sheet)
+		marker.BackgroundTransparency = 0
+		marker.BackgroundColor3 = color
+		Theme.round(marker, 8)
+		local function place()
+			local value = workspace:GetAttribute(attribute)
+			if typeof(value) == "Vector3" then
+				marker.Position = toSheet(value.X, value.Z)
+				marker.Visible = true
+			end
+		end
+		workspace:GetAttributeChangedSignal(attribute):Connect(place)
+		place()
+	end
+	landmark("HomePosition", "H", Theme.amber)
+	landmark("ShopPosition", "S", Theme.green)
+	local title = Theme.text({
+		AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 8, 1, -4), Size = UDim2.fromOffset(220, 14), TextSize = 10,
+		TextColor3 = Theme.muted, TextXAlignment = Enum.TextXAlignment.Left, Visible = false, ZIndex = 4,
+		Text = "H home · S parts shop · grid 1 km · N to close",
+	}, view)
+
 	local roads: { { frame: Frame, studs: number, width: number } } = {}
 	for id, road in pairs(RoadNetworkData.getAllRoads()) do
 		for segment = 1, #road.points - 1 do
@@ -66,7 +106,8 @@ function MiniMap.start()
 
 	local function layout()
 		local mode = if large then LARGE else SMALL
-		local size = if touch then mode.size * 0.7 else mode.size
+		title.Visible = large
+		local size = if touch and not large then mode.size * 0.7 else mode.size
 		border.Size = UDim2.fromOffset(size, size)
 		if large then
 			border.AnchorPoint = Vector2.new(0.5, 0.5)

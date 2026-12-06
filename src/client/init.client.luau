@@ -46,7 +46,8 @@ end
 local Controllers = script:WaitForChild("Controllers")
 local Hud = require(Controllers:WaitForChild("Hud"))
 local hud = Hud.create()
-require(Controllers:WaitForChild("GarageMenu")).start()
+local shop = require(Controllers:WaitForChild("ShopMenu")).start()
+require(Controllers:WaitForChild("GarageMenu")).start(shop.open)
 require(Controllers:WaitForChild("Wallet")).start()
 require(Controllers:WaitForChild("MiniMap")).start()
 

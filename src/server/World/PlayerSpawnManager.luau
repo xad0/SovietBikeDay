@@ -199,6 +199,12 @@ function PlayerSpawnManager.start(): CFrame
 		if not built then
 			warn("[PlayerSpawnManager] Spawn house failed: " .. tostring(problem))
 		end
+		-- The parts shop stands west of the yard, along the road.
+		local shopCentre = position - tangent * 46 + roadside * 14
+		local shopBuilt, shopProblem = pcall(SpawnHouse.buildShop, houseFolder, shopCentre, -roadside)
+		if not shopBuilt then
+			warn("[PlayerSpawnManager] Parts shop failed: " .. tostring(shopProblem))
+		end
 	end
 
 	-- Only disable Roblox's automatic loading after both surveyed spawn locations are valid.

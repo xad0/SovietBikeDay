@@ -16,6 +16,12 @@ Unlocks.maxRank = #RANK_AT
 -- Rank needed to buy a vehicle of each class.
 local TIER: { [string]: number } = { Mopeds = 1, Motorcycles = 2, Sidecars = 3 }
 
+-- Whether a player may use a vehicle: approved players use anything, everyone else the starter
+-- and what they bought. `owned` is the decoded "Owned" attribute.
+function Unlocks.canUse(vehicleId: string, canSpawnAny: boolean, owned: { [string]: boolean }): boolean
+	return canSpawnAny or vehicleId == Unlocks.starterId or owned[vehicleId] == true
+end
+
 function Unlocks.rank(earned: number): number
 	local rank = 1
 	for index, needed in ipairs(RANK_AT) do

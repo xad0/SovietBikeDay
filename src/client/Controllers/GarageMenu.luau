@@ -9,7 +9,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Theme = require(script.Parent.Theme)
 local VehicleRoster = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("VehicleDefinitions"):WaitForChild("VehicleRoster"))
 
-local Upgrades = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Progression"):WaitForChild("Upgrades"))
 local Unlocks = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Progression"):WaitForChild("Unlocks"))
 
 local GarageMenu = {}
@@ -18,7 +17,8 @@ local TABS = { "All", "Mopeds", "Motorcycles", "Sidecars" }
 local TOP_SPEED_SCALE = 130
 local POWER_SCALE = 40
 
-function GarageMenu.start()
+-- onUpgrade opens the parts shop for a vehicle.
+function GarageMenu.start(onUpgrade: (any) -> ())
 	local remote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Garage") :: RemoteEvent
 	local gui = Theme.screen("Garage", 5)
 
@@ -55,88 +55,16 @@ function GarageMenu.start()
 		Font = Enum.Font.GothamBold, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left,
 	}, window)
 
-	-- Upgrade shop for one vehicle, laid over the vehicle list.
-	local shopVehicle: any = nil
-	local shop = Theme.panelFrame({
-		Position = UDim2.fromOffset(16, 54), Size = UDim2.new(1, -32, 1, -70),
-		Visible = false, Active = true, ZIndex = 5,
-	}, window)
-	local shopTitle = Theme.text({
-		Position = UDim2.fromOffset(14, 8), Size = UDim2.new(1, -330, 0, 28), Font = Enum.Font.GothamBlack,
-		TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
-	}, shop)
-	local back = Theme.button({ Position = UDim2.new(1, -92, 0, 8), Size = UDim2.fromOffset(80, 28), Text = "Back" }, shop)
-	local repair = Theme.button({
-		Position = UDim2.new(1, -302, 0, 8), Size = UDim2.fromOffset(200, 28), TextSize = 11, Text = "", BackgroundColor3 = Theme.panel,
-	}, shop)
-	repair.Activated:Connect(function()
-		if shopVehicle then
-			remote:FireServer("repair", shopVehicle.id)
-		end
-	end)
-	local rows: { { upgrade: any, info: TextLabel, buy: TextButton } } = {}
-	for index, upgrade in ipairs(Upgrades.list) do
-		local row = Theme.panelFrame({
-			Position = UDim2.fromOffset(12, 42 + (index - 1) * 40), Size = UDim2.new(1, -24, 0, 36),
-			BackgroundColor3 = Theme.raised,
-		}, shop)
-		local info = Theme.text({
-			Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -170, 1, 0), TextSize = 13,
-			TextXAlignment = Enum.TextXAlignment.Left,
-		}, row)
-		local buy = Theme.button({
-			Position = UDim2.new(1, -148, 0, 3), Size = UDim2.fromOffset(138, 30), BackgroundColor3 = Theme.red, Text = "",
-		}, row)
-		buy.Activated:Connect(function()
-			if shopVehicle then
-				remote:FireServer("buy", shopVehicle.id, upgrade.id)
-			end
-		end)
-		rows[index] = { upgrade = upgrade, info = info, buy = buy }
-	end
-
-	local function refreshShop()
+	local function refreshWallet()
 		local rubles = (player:GetAttribute("Rubles") or 0) :: number
 		local earned = (player:GetAttribute("Earned") or 0) :: number
 		local rank = Unlocks.rank(earned)
 		local nextAt = Unlocks.nextRankAt(rank)
 		wallet.Text = `{rubles} rub · {Unlocks.rankNames[rank]}` .. (if nextAt then ` ({earned}/{nextAt})` else " (top rank)")
-		local spec = shopVehicle
-		if not spec then
-			return
-		end
-		local encoded = player:GetAttribute("Upgrades")
-		local owned = if type(encoded) == "string" then HttpService:JSONDecode(encoded) else {}
-		local tuning = owned[spec.id] or {}
-		local conditionEncoded = player:GetAttribute("Condition")
-		local conditions = if type(conditionEncoded) == "string" then HttpService:JSONDecode(conditionEncoded) else {}
-		local health = conditions[spec.id] or 100
-		if health >= 100 then
-			repair.Text = "ENGINE 100% · SOUND"
-			repair.BackgroundColor3 = Theme.panel
-		else
-			local cost = Unlocks.repairPrice(health, spec.category)
-			repair.Text = `ENGINE {health}% · REBUILD {cost} rub`
-			repair.BackgroundColor3 = if rubles >= cost then Theme.red else Theme.panel
-		end
-		shopTitle.Text = `UPGRADES · {spec.name} · {string.format("%.1f", spec.powerHp * Upgrades.powerMultiplier(tuning))} hp`
-		for _, row in ipairs(rows) do
-			local level = tuning[row.upgrade.id] or 0
-			local price = Upgrades.price(row.upgrade, spec.category, level)
-			local blocked = if price then Upgrades.blocked(row.upgrade, tuning) else nil
-			row.info.Text = `{row.upgrade.name}  [{level}/{#row.upgrade.prices}]  ·  {blocked or row.upgrade.effect}`
-			row.info.TextColor3 = if blocked then Theme.amber else Theme.cream
-			row.buy.Text = if not price then "MAXED" elseif blocked then "LOCKED" else `BUY  {price} rub`
-			row.buy.BackgroundColor3 = if price and not blocked and rubles >= price then Theme.red else Theme.panel
-		end
 	end
-	player:GetAttributeChangedSignal("Rubles"):Connect(refreshShop)
-	player:GetAttributeChangedSignal("Upgrades"):Connect(refreshShop)
-	back.Activated:Connect(function()
-		shop.Visible = false
-		shopVehicle = nil
-	end)
-	refreshShop()
+	player:GetAttributeChangedSignal("Rubles"):Connect(refreshWallet)
+	player:GetAttributeChangedSignal("Earned"):Connect(refreshWallet)
+	refreshWallet()
 
 	local list = Theme.make("ScrollingFrame", {
 		Position = UDim2.fromOffset(16, 100), Size = UDim2.new(1, -32, 1, -116),
@@ -173,12 +101,9 @@ function GarageMenu.start()
 	end
 
 	local function usable(spec: any): boolean
-		if player:GetAttribute("CanSpawnAny") == true or spec.id == Unlocks.starterId then
-			return true
-		end
 		local encoded = player:GetAttribute("Owned")
 		local ownedIds = if type(encoded) == "string" then HttpService:JSONDecode(encoded) else {}
-		return ownedIds[spec.id] == true
+		return Unlocks.canUse(spec.id, player:GetAttribute("CanSpawnAny") == true, ownedIds)
 	end
 
 	local cards: { { frame: Frame, category: string, spec: any, ride: TextButton, tune: TextButton } } = {}
@@ -208,9 +133,8 @@ function GarageMenu.start()
 			if not usable(spec) then
 				return
 			end
-			shopVehicle = spec
-			shop.Visible = true
-			refreshShop()
+			setOpen(false)
+			onUpgrade(spec)
 		end)
 		ride.Activated:Connect(function()
 			remote:FireServer(if usable(spec) then "spawn" else "unlock", spec.id)

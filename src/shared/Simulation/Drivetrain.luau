@@ -56,6 +56,13 @@ local SEIZE_RECOVERED = 110
 local CENTRIFUGAL_OPEN_RPM = 1900
 local CENTRIFUGAL_CLOSED_RPM = 2800
 
+-- Engine heat model: degrees Celsius and seconds.
+local AMBIENT = 20
+local HEAT_IDLE = 75 -- rise above ambient at idle with no airflow
+local HEAT_LOAD = 220 -- extra rise at full throttle and revs with no airflow
+local AIRFLOW_PER_MPS = 0.07 -- cooling gained per m/s of speed
+local HEAT_CAPACITY = 40 -- thermal mass: time constant in seconds at airflow 1
+
 local Drivetrain = {}
 
 function Drivetrain.new(machine: Machine, tuning: Tuning?)
@@ -63,7 +70,9 @@ function Drivetrain.new(machine: Machine, tuning: Tuning?)
 		return if tuning then tuning[id] or 0 else 0
 	end
 
-	local extraHeat = Upgrades.extraHeat(tuning)
+	-- More power burns more fuel and makes more heat; fins carry it away.
+	local heatScale = Upgrades.powerMultiplier(tuning)
+	local finFactor = 1 + 0.18 * level("cooling")
 	local twoStroke = machine.strokes == 2
 	local basePowerRPM = if twoStroke then 5200 else 5000
 	local powerRPM = basePowerRPM + 150 * level("exhaust")
@@ -249,11 +258,13 @@ function Drivetrain.new(machine: Machine, tuning: Tuning?)
 				speed = 0
 			end
 
+			-- Heat balance of an air-cooled engine. Heat made grows with the throttle and revs; heat lost
+			-- grows with the airflow past the fins, so riding fast cools the engine and idling in the
+			-- sun does not. Steady state: ambient + heat / airflow.
 			local load = if state.running then input.throttle * state.rpm / redline else 0
-			local target = if state.running
-				then 70 + load * 140 - math.min(math.abs(speed), 22) * 3 - 14 * level("cooling") + extraHeat
-				else 20
-			temperature += (math.max(20, target) - temperature) * h / (if target > temperature then 45 else 30)
+			local heatMade = if state.running then (HEAT_IDLE + HEAT_LOAD * load) * heatScale else 0
+			local airflow = (1 + AIRFLOW_PER_MPS * math.abs(speed)) * finFactor
+			temperature += (heatMade - airflow * (temperature - AMBIENT)) * h / HEAT_CAPACITY
 			if state.running and temperature > SEIZE_TEMPERATURE then
 				-- Cooked: the piston seizes and the engine dies until it has cooled down.
 				seized = true
