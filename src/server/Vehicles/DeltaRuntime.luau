@@ -842,6 +842,29 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		vehicle:SetAttribute("NoticeId", noticeCount)
 	end
 	local lastRunning = false
+	-- Engine health, 0 to 100. Engine braking, over-revving and overheating wear it down; the
+	-- garage rebuilds it for rubles. It is saved per vehicle through Progression.
+	local health = 100
+	local saveTimer = 0
+	local lastHealthNotice = 100
+	local function ownerPlayer(): Player?
+		local id = vehicle:GetAttribute("OwnerUserId")
+		return if type(id) == "number" then Players:GetPlayerByUserId(id) else nil
+	end
+	do
+		local rider = ownerPlayer()
+		health = if rider then Progression.condition(rider, spec.id) else 100
+		lastHealthNotice = health
+		vehicle:SetAttribute("EngineHealth", math.floor(health))
+	end
+	;(connections :: any)[#connections + 1] = vehicle:GetAttributeChangedSignal("EngineHealth"):Connect(function()
+		local value = vehicle:GetAttribute("EngineHealth")
+		-- A repair writes a higher value from outside; wear only ever writes the rounded local value.
+		if type(value) == "number" and value > math.floor(health) then
+			health = value
+			lastHealthNotice = value
+		end
+	end)
 	local spawnedAt = os.clock()
 	local airTime = 0
 	vehicle:SetAttribute("Stalled", false)
@@ -916,6 +939,8 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 				drivetrain.stop()
 				lastRunning = false
 				vehicle:SetAttribute("Stalled", false)
+			elseif health <= 0 then
+				notify("Engine wrecked. Rebuild it in the garage (M).")
 			elseif drivetrain.isSeized() then
 				notify("Engine seized from overheating. Let it cool down first.")
 			elseif gear ~= 0 and not centrifugal and not automatic and not input.clutch then
@@ -1041,6 +1066,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			braking = braking,
 			occupied = occupant ~= nil,
 			assist = automatic,
+			condition = health / 100,
 			deltaTime = deltaTime,
 		})
 
@@ -1171,6 +1197,43 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		vehicle:SetAttribute("ClutchEngaged", result.engagement > 0.95)
 		vehicle:SetAttribute("EngineTemp", math.floor(result.temperature))
 		vehicle:SetAttribute("EngineBraking", result.engineBraking)
+		if result.running and occupant then
+			local revs = result.rpm / drivetrain.redline
+			local wear = 0
+			if result.engineBraking then
+				wear += 0.8 * revs * revs
+			end
+			if revs > 0.98 and throttleOpen > 0.8 then
+				wear += 1
+			end
+			if result.temperature > 145 then
+				wear += 0.6
+			end
+			if wear > 0 then
+				health = math.max(0, health - wear * deltaTime)
+				local shown = math.floor(health)
+				if shown ~= vehicle:GetAttribute("EngineHealth") then
+					vehicle:SetAttribute("EngineHealth", shown)
+				end
+				if health <= 0 then
+					drivetrain.stop()
+					notify("Engine wrecked! Rebuild it in the garage (M).")
+				elseif lastHealthNotice > 50 and health <= 50 then
+					notify("Engine worn: half its health is gone. Ease off the engine braking.")
+				elseif lastHealthNotice > 25 and health <= 25 then
+					notify("Engine badly worn! Rebuild it in the garage (M).")
+				end
+				lastHealthNotice = health
+			end
+		end
+		saveTimer += deltaTime
+		if saveTimer > 5 then
+			saveTimer = 0
+			local rider = ownerPlayer()
+			if rider then
+				Progression.setCondition(rider, spec.id, health)
+			end
+		end
 		if occupant and result.running and speed > 3 then
 			local rider = Players:GetPlayerFromCharacter(occupant.Parent)
 			if rider then
@@ -1256,6 +1319,11 @@ local function removeVehicle(player: Player)
 	local vehicle = owned[player]
 	owned[player] = nil
 	if vehicle then
+		local health = vehicle:GetAttribute("EngineHealth")
+		local id = vehicle:GetAttribute("VehicleId")
+		if type(health) == "number" and type(id) == "string" then
+			Progression.setCondition(player, id, health)
+		end
 		local seat = vehicle:FindFirstChild("RiderSeat") :: VehicleSeat?
 		if seat and seat.Occupant then
 			seat.Occupant.Sit = false
@@ -1268,6 +1336,9 @@ local function spawnFor(player: Player, id: any, controlRemote: RemoteEvent): (b
 	local spec = findSpec(id)
 	if not spec then
 		return false, "Unknown vehicle."
+	end
+	if not Progression.canUse(player, spec.id) then
+		return false, "Locked. Unlock this vehicle in the garage first."
 	end
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -1341,6 +1412,22 @@ function DeltaRuntime.start()
 			local vehicle = owned[player]
 			if ok and vehicle and vehicle:GetAttribute("VehicleId") == spec.id then
 				vehicle:SetAttribute("Tuning", HttpService:JSONEncode(Progression.tuning(player, spec.id)))
+			end
+			garageRemote:FireClient(player, ok, message, true)
+		elseif action == "unlock" then
+			local spec = findSpec(id)
+			if spec then
+				garageRemote:FireClient(player, Progression.unlock(player, spec, spec.name))
+			end
+		elseif action == "repair" then
+			local spec = findSpec(id)
+			if not spec then
+				return
+			end
+			local ok, message = Progression.repair(player, spec.id, spec.category)
+			local vehicle = owned[player]
+			if ok and vehicle and vehicle:GetAttribute("VehicleId") == spec.id then
+				vehicle:SetAttribute("EngineHealth", 100)
 			end
 			garageRemote:FireClient(player, ok, message, true)
 		elseif action == "spawn" then

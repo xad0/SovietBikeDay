@@ -167,9 +167,14 @@ function Hud.create()
 		local redline = (model:GetAttribute("Redline") or 6200) :: number
 		local temperature = (model:GetAttribute("EngineTemp") or 20) :: number
 		local engineBraking = model:GetAttribute("EngineBraking") == true
-		local heat = if temperature > 145 then `OVERHEATING {temperature}°C` else `Head {temperature}°C`
-		tempText.Text = if engineBraking then `ENGINE BRAKE  ·  {heat}` else heat
-		tempText.TextColor3 = if temperature > 145 then Theme.red elseif engineBraking then Theme.amber else Theme.muted
+		local heat = if temperature > 145 then `HOT {temperature}°C` else `Heat {temperature}°C`
+		local health = (model:GetAttribute("EngineHealth") or 100) :: number
+		local wear = `Eng {health}%`
+		local line = if engineBraking then `BRAKE · {wear} · {heat}` else `{wear} · {heat}`
+		tempText.Text = line
+		tempText.TextColor3 = if temperature > 145 or health <= 25 then Theme.red
+			elseif engineBraking or health <= 50 then Theme.amber
+			else Theme.muted
 		local lit = math.floor(rpm / redline * SEGMENTS + 0.5)
 		for index, bar in ipairs(revBars) do
 			bar.BackgroundColor3 = if index > lit then Theme.raised

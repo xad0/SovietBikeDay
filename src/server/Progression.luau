@@ -8,9 +8,19 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Upgrades = require(ReplicatedStorage.Shared.Progression.Upgrades)
+local Unlocks = require(ReplicatedStorage.Shared.Progression.Unlocks)
+local Access = require(script.Parent.Access)
 
 export type Tuning = { [string]: number }
-type Profile = { rubles: number, vehicles: { [string]: Tuning }, loaded: boolean, dirty: boolean }
+type Profile = {
+	rubles: number,
+	earned: number, -- lifetime rubles earned by riding; sets the rank
+	vehicles: { [string]: Tuning },
+	owned: { [string]: boolean }, -- vehicles bought with rubles
+	condition: { [string]: number }, -- engine health per vehicle, 0-100
+	loaded: boolean,
+	dirty: boolean,
+}
 
 local STORE_NAME = "SovietBikeDayProgress_v1"
 local AUTOSAVE_SECONDS = 120
@@ -24,6 +34,23 @@ local store: DataStore? = nil
 local function publish(player: Player, profile: Profile)
 	player:SetAttribute("Rubles", profile.rubles)
 	player:SetAttribute("Upgrades", HttpService:JSONEncode(profile.vehicles))
+	player:SetAttribute("Owned", HttpService:JSONEncode(profile.owned))
+	player:SetAttribute("Condition", HttpService:JSONEncode(profile.condition))
+	player:SetAttribute("Earned", profile.earned)
+	player:SetAttribute("Rank", Unlocks.rank(profile.earned))
+end
+
+-- Income shared by riding and bonuses: counts towards the rank as well as the balance.
+local function earn(player: Player, profile: Profile, rubles: number)
+	profile.rubles += rubles
+	profile.earned += rubles
+	profile.dirty = true
+	player:SetAttribute("Rubles", profile.rubles)
+	player:SetAttribute("Earned", profile.earned)
+	local rank = Unlocks.rank(profile.earned)
+	if player:GetAttribute("Rank") ~= rank then
+		player:SetAttribute("Rank", rank)
+	end
 end
 
 local function retry(action: () -> ()): boolean
@@ -39,7 +66,9 @@ local function retry(action: () -> ()): boolean
 end
 
 local function load(player: Player)
-	local profile: Profile = { rubles = Upgrades.startingRubles, vehicles = {}, loaded = false, dirty = false }
+	local profile: Profile = {
+		rubles = Upgrades.startingRubles, earned = 0, vehicles = {}, owned = {}, condition = {}, loaded = false, dirty = false,
+	}
 	local saved: any = nil
 	local ok = store ~= nil and retry(function()
 		saved = (store :: DataStore):GetAsync(tostring(player.UserId))
@@ -53,6 +82,9 @@ local function load(player: Player)
 		if type(saved) == "table" then
 			profile.rubles = tonumber(saved.rubles) or profile.rubles
 			profile.vehicles = if type(saved.vehicles) == "table" then saved.vehicles else {}
+			profile.earned = tonumber(saved.earned) or 0
+			profile.owned = if type(saved.owned) == "table" then saved.owned else {}
+			profile.condition = if type(saved.condition) == "table" then saved.condition else {}
 		end
 	end
 	profiles[player] = profile
@@ -67,7 +99,10 @@ local function save(player: Player)
 	profile.dirty = false
 	local ok = retry(function()
 		(store :: DataStore):UpdateAsync(tostring(player.UserId), function()
-			return { rubles = profile.rubles, vehicles = profile.vehicles }
+			return {
+				rubles = profile.rubles, earned = profile.earned, vehicles = profile.vehicles,
+				owned = profile.owned, condition = profile.condition,
+			}
 		end)
 	end)
 	if not ok then
@@ -90,9 +125,7 @@ function Progression.addDistance(player: Player, studs: number)
 	local earned = math.floor(total / Upgrades.studsPerRuble)
 	distance[player] = total - earned * Upgrades.studsPerRuble
 	if earned > 0 then
-		profile.rubles += earned
-		profile.dirty = true
-		player:SetAttribute("Rubles", profile.rubles)
+		earn(player, profile, earned)
 	end
 end
 
@@ -107,10 +140,80 @@ function Progression.award(player: Player, rubles: number): boolean
 	if amount < 1 then
 		return false
 	end
-	profile.rubles += amount
-	profile.dirty = true
-	player:SetAttribute("Rubles", profile.rubles)
+	earn(player, profile, amount)
 	return true
+end
+
+-- Starter machine, anything bought, or anything at all for the owner and approved players.
+function Progression.canUse(player: Player, vehicleId: string): boolean
+	if Access.isAdmin(player) or vehicleId == Unlocks.starterId then
+		return true
+	end
+	local profile = profiles[player]
+	return profile ~= nil and profile.owned[vehicleId] == true
+end
+
+function Progression.unlock(player: Player, spec: Unlocks.Spec, name: string): (boolean, string)
+	local profile = profiles[player]
+	if not profile then
+		return false, "Your garage is still loading."
+	end
+	if Progression.canUse(player, spec.id) then
+		return false, "You already have this one."
+	end
+	local needed = Unlocks.tier(spec)
+	local rank = Unlocks.rank(profile.earned)
+	if rank < needed then
+		return false, `Needs rank {Unlocks.rankNames[needed]}. Keep riding to rank up.`
+	end
+	local price = Unlocks.price(spec)
+	if profile.rubles < price then
+		return false, `You need {price - profile.rubles} more rubles for the {name}.`
+	end
+	profile.rubles -= price
+	profile.owned[spec.id] = true
+	profile.dirty = true
+	publish(player, profile)
+	return true, `{name} is yours! Pick it from the garage.`
+end
+
+function Progression.condition(player: Player, vehicleId: string): number
+	local profile = profiles[player]
+	return if profile then profile.condition[vehicleId] or 100 else 100
+end
+
+function Progression.setCondition(player: Player, vehicleId: string, health: number)
+	local profile = profiles[player]
+	if not profile or health ~= health then
+		return
+	end
+	health = math.clamp(math.floor(health), 0, 100)
+	if (profile.condition[vehicleId] or 100) == health then
+		return
+	end
+	profile.condition[vehicleId] = if health >= 100 then nil else health
+	profile.dirty = true
+	player:SetAttribute("Condition", HttpService:JSONEncode(profile.condition))
+end
+
+function Progression.repair(player: Player, vehicleId: string, category: string): (boolean, string)
+	local profile = profiles[player]
+	if not profile then
+		return false, "Your garage is still loading."
+	end
+	local health = profile.condition[vehicleId] or 100
+	if health >= 100 then
+		return false, "The engine is already sound."
+	end
+	local price = Unlocks.repairPrice(health, category)
+	if profile.rubles < price then
+		return false, `You need {price - profile.rubles} more rubles for an engine rebuild.`
+	end
+	profile.rubles -= price
+	profile.condition[vehicleId] = nil
+	profile.dirty = true
+	publish(player, profile)
+	return true, `Engine rebuilt for {price} rubles.`
 end
 
 function Progression.buy(player: Player, vehicleId: string, category: string, upgradeId: any): (boolean, string)
@@ -118,6 +221,9 @@ function Progression.buy(player: Player, vehicleId: string, category: string, up
 	local upgrade = Upgrades.find(upgradeId)
 	if not profile or not upgrade then
 		return false, "Your garage is still loading."
+	end
+	if not Progression.canUse(player, vehicleId) then
+		return false, "Unlock this vehicle first."
 	end
 	local tuning = profile.vehicles[vehicleId] or {}
 	local current = tuning[upgrade.id] or 0

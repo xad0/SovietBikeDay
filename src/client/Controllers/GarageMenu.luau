@@ -10,6 +10,7 @@ local Theme = require(script.Parent.Theme)
 local VehicleRoster = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("VehicleDefinitions"):WaitForChild("VehicleRoster"))
 
 local Upgrades = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Progression"):WaitForChild("Upgrades"))
+local Unlocks = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Progression"):WaitForChild("Unlocks"))
 
 local GarageMenu = {}
 
@@ -27,6 +28,7 @@ function GarageMenu.start()
 	}, gui)
 	Theme.outline(openButton, Theme.cream, 2)
 
+	local accessRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Access") :: RemoteEvent
 	local toast = Theme.text({
 		AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -230),
 		Size = UDim2.fromOffset(360, 38), Visible = false, TextWrapped = true,
@@ -49,21 +51,29 @@ function GarageMenu.start()
 
 	local player = Players.LocalPlayer
 	local wallet = Theme.text({
-		Position = UDim2.fromOffset(180, 14), Size = UDim2.fromOffset(280, 28), TextColor3 = Theme.amber,
-		Font = Enum.Font.GothamBold, TextSize = 16, TextXAlignment = Enum.TextXAlignment.Left,
+		Position = UDim2.fromOffset(150, 14), Size = UDim2.fromOffset(240, 28), TextColor3 = Theme.amber,
+		Font = Enum.Font.GothamBold, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left,
 	}, window)
 
 	-- Upgrade shop for one vehicle, laid over the vehicle list.
+	local shopVehicle: any = nil
 	local shop = Theme.panelFrame({
 		Position = UDim2.fromOffset(16, 54), Size = UDim2.new(1, -32, 1, -70),
 		Visible = false, Active = true, ZIndex = 5,
 	}, window)
 	local shopTitle = Theme.text({
-		Position = UDim2.fromOffset(14, 8), Size = UDim2.new(1, -120, 0, 28), Font = Enum.Font.GothamBlack,
-		TextSize = 18, TextXAlignment = Enum.TextXAlignment.Left,
+		Position = UDim2.fromOffset(14, 8), Size = UDim2.new(1, -330, 0, 28), Font = Enum.Font.GothamBlack,
+		TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
 	}, shop)
 	local back = Theme.button({ Position = UDim2.new(1, -92, 0, 8), Size = UDim2.fromOffset(80, 28), Text = "Back" }, shop)
-	local shopVehicle: any = nil
+	local repair = Theme.button({
+		Position = UDim2.new(1, -302, 0, 8), Size = UDim2.fromOffset(200, 28), TextSize = 11, Text = "", BackgroundColor3 = Theme.panel,
+	}, shop)
+	repair.Activated:Connect(function()
+		if shopVehicle then
+			remote:FireServer("repair", shopVehicle.id)
+		end
+	end)
 	local rows: { { upgrade: any, info: TextLabel, buy: TextButton } } = {}
 	for index, upgrade in ipairs(Upgrades.list) do
 		local row = Theme.panelFrame({
@@ -87,7 +97,10 @@ function GarageMenu.start()
 
 	local function refreshShop()
 		local rubles = (player:GetAttribute("Rubles") or 0) :: number
-		wallet.Text = `{rubles} rubles · ride to earn more`
+		local earned = (player:GetAttribute("Earned") or 0) :: number
+		local rank = Unlocks.rank(earned)
+		local nextAt = Unlocks.nextRankAt(rank)
+		wallet.Text = `{rubles} rub · {Unlocks.rankNames[rank]}` .. (if nextAt then ` ({earned}/{nextAt})` else " (top rank)")
 		local spec = shopVehicle
 		if not spec then
 			return
@@ -95,6 +108,17 @@ function GarageMenu.start()
 		local encoded = player:GetAttribute("Upgrades")
 		local owned = if type(encoded) == "string" then HttpService:JSONDecode(encoded) else {}
 		local tuning = owned[spec.id] or {}
+		local conditionEncoded = player:GetAttribute("Condition")
+		local conditions = if type(conditionEncoded) == "string" then HttpService:JSONDecode(conditionEncoded) else {}
+		local health = conditions[spec.id] or 100
+		if health >= 100 then
+			repair.Text = "ENGINE 100% · SOUND"
+			repair.BackgroundColor3 = Theme.panel
+		else
+			local cost = Unlocks.repairPrice(health, spec.category)
+			repair.Text = `ENGINE {health}% · REBUILD {cost} rub`
+			repair.BackgroundColor3 = if rubles >= cost then Theme.red else Theme.panel
+		end
 		shopTitle.Text = `UPGRADES · {spec.name} · {string.format("%.1f", spec.powerHp * Upgrades.powerMultiplier(tuning))} hp`
 		for _, row in ipairs(rows) do
 			local level = tuning[row.upgrade.id] or 0
@@ -148,7 +172,16 @@ function GarageMenu.start()
 		}, track)
 	end
 
-	local cards: { { frame: Frame, category: string } } = {}
+	local function usable(spec: any): boolean
+		if player:GetAttribute("CanSpawnAny") == true or spec.id == Unlocks.starterId then
+			return true
+		end
+		local encoded = player:GetAttribute("Owned")
+		local ownedIds = if type(encoded) == "string" then HttpService:JSONDecode(encoded) else {}
+		return ownedIds[spec.id] == true
+	end
+
+	local cards: { { frame: Frame, category: string, spec: any, ride: TextButton, tune: TextButton } } = {}
 	for index, spec in ipairs(VehicleRoster) do
 		local card = Theme.panelFrame({ LayoutOrder = index, BackgroundColor3 = Theme.raised }, list)
 		local stripe = Theme.make("Frame", {
@@ -172,15 +205,103 @@ function GarageMenu.start()
 			BackgroundColor3 = Theme.panel, Text = "UPGRADE", TextSize = 11,
 		}, card)
 		tune.Activated:Connect(function()
+			if not usable(spec) then
+				return
+			end
 			shopVehicle = spec
 			shop.Visible = true
 			refreshShop()
 		end)
 		ride.Activated:Connect(function()
-			remote:FireServer("spawn", spec.id)
+			remote:FireServer(if usable(spec) then "spawn" else "unlock", spec.id)
 		end)
-		table.insert(cards, { frame = card, category = spec.category })
+		table.insert(cards, { frame = card, category = spec.category, spec = spec, ride = ride, tune = tune })
 	end
+
+	-- Locked vehicles offer an unlock instead of a ride; the server decides, this only shows it.
+	local function refreshCards()
+		local rank = Unlocks.rank((player:GetAttribute("Earned") or 0) :: number)
+		local rubles = (player:GetAttribute("Rubles") or 0) :: number
+		for _, card in ipairs(cards) do
+			local spec = card.spec
+			if usable(spec) then
+				card.ride.Text = "RIDE"
+				card.ride.BackgroundColor3 = Theme.red
+				card.tune.Text = "UPGRADE"
+				card.tune.TextTransparency = 0
+			else
+				local tier = Unlocks.tier(spec)
+				local price = Unlocks.price(spec)
+				if rank < tier then
+					card.ride.Text = `RANK: {Unlocks.rankNames[tier]}`
+					card.ride.BackgroundColor3 = Theme.panel
+				else
+					card.ride.Text = `UNLOCK {price}`
+					card.ride.BackgroundColor3 = if rubles >= price then Theme.green else Theme.panel
+				end
+				card.tune.Text = "LOCKED"
+				card.tune.TextTransparency = 0.5
+			end
+		end
+	end
+	for _, attribute in ipairs({ "Rubles", "Earned", "Owned", "CanSpawnAny" }) do
+		player:GetAttributeChangedSignal(attribute):Connect(refreshCards)
+	end
+	refreshCards()
+
+	-- Owner only: approve the people who may spawn any vehicle.
+	local peopleButton = Theme.button({
+		Position = UDim2.new(1, -290, 0, 12), Size = UDim2.fromOffset(82, 32), Text = "PEOPLE", TextSize = 13, Visible = false,
+	}, window)
+	local people = Theme.panelFrame({
+		Position = UDim2.fromOffset(16, 54), Size = UDim2.new(1, -32, 1, -70), Visible = false, Active = true, ZIndex = 5,
+	}, window)
+	Theme.text({
+		Position = UDim2.fromOffset(14, 10), Size = UDim2.new(1, -120, 0, 28), Text = "APPROVED PLAYERS",
+		Font = Enum.Font.GothamBlack, TextSize = 18, TextXAlignment = Enum.TextXAlignment.Left,
+	}, people)
+	local peopleBack = Theme.button({ Position = UDim2.new(1, -92, 0, 10), Size = UDim2.fromOffset(80, 28), Text = "Back" }, people)
+	Theme.text({
+		Position = UDim2.fromOffset(14, 46), Size = UDim2.new(1, -28, 0, 36), TextSize = 13, TextWrapped = true,
+		TextColor3 = Theme.muted, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
+		Text = "Approved players can spawn any vehicle. Everyone else unlocks vehicles by riding and earning rubles.",
+	}, people)
+	local nameBox = Theme.make("TextBox", {
+		Position = UDim2.fromOffset(14, 92), Size = UDim2.fromOffset(260, 34), PlaceholderText = "Roblox username",
+		Text = "", ClearTextOnFocus = false, Font = Enum.Font.Gotham, TextSize = 14, TextColor3 = Theme.cream,
+		BackgroundColor3 = Theme.raised, BorderSizePixel = 0,
+	}, people)
+	Theme.round(nameBox, 6)
+	local approve = Theme.button({
+		Position = UDim2.fromOffset(284, 92), Size = UDim2.fromOffset(100, 34), BackgroundColor3 = Theme.green, Text = "APPROVE",
+	}, people)
+	local revoke = Theme.button({
+		Position = UDim2.fromOffset(392, 92), Size = UDim2.fromOffset(100, 34), BackgroundColor3 = Theme.red, Text = "REMOVE",
+	}, people)
+	local approvedList = Theme.text({
+		Position = UDim2.fromOffset(14, 140), Size = UDim2.new(1, -28, 1, -154), TextSize = 14, TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
+	}, people)
+	local function refreshPeople()
+		peopleButton.Visible = player:GetAttribute("IsOwner") == true
+		local names = player:GetAttribute("ApprovedNames")
+		approvedList.Text = if type(names) == "string" and names ~= "" then `Approved: {names}` else "Nobody approved yet."
+	end
+	player:GetAttributeChangedSignal("IsOwner"):Connect(refreshPeople)
+	player:GetAttributeChangedSignal("ApprovedNames"):Connect(refreshPeople)
+	refreshPeople()
+	peopleButton.Activated:Connect(function()
+		people.Visible = true
+	end)
+	peopleBack.Activated:Connect(function()
+		people.Visible = false
+	end)
+	approve.Activated:Connect(function()
+		accessRemote:FireServer("approve", nameBox.Text)
+	end)
+	revoke.Activated:Connect(function()
+		accessRemote:FireServer("revoke", nameBox.Text)
+	end)
 
 	local tabButtons: { TextButton } = {}
 	local function selectTab(name: string)
@@ -220,10 +341,7 @@ function GarageMenu.start()
 	end, false, Enum.KeyCode.M)
 
 	local toastNumber = 0
-	remote.OnClientEvent:Connect(function(ok: boolean, message: string, keepOpen: boolean?)
-		if ok and not keepOpen then
-			setOpen(false)
-		end
+	local function showToast(ok: boolean, message: string)
 		toastNumber += 1
 		local number = toastNumber
 		toast.Text = message
@@ -234,7 +352,14 @@ function GarageMenu.start()
 				toast.Visible = false
 			end
 		end)
+	end
+	remote.OnClientEvent:Connect(function(ok: boolean, message: string, keepOpen: boolean?)
+		if ok and not keepOpen then
+			setOpen(false)
+		end
+		showToast(ok, message)
 	end)
+	accessRemote.OnClientEvent:Connect(showToast)
 end
 
 return table.freeze(GarageMenu)

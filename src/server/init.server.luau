@@ -244,6 +244,7 @@ print("[SovietBikeDay] Engine stall test passed.")
 local WorldBootstrap = require(script.World.WorldBootstrap)
 WorldBootstrap.start()
 
+require(script.Access).start()
 require(script.Progression).start()
 
 local DeltaRuntime = require(script.Vehicles.DeltaRuntime)

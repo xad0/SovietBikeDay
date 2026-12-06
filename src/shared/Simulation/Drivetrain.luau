@@ -27,6 +27,7 @@ export type Input = {
 	slope: number, -- radians, uphill is positive
 	braking: boolean,
 	occupied: boolean,
+	condition: number?, -- engine health, 0 (wrecked) to 1 (sound); a worn engine loses power
 	assist: boolean?, -- automatic mode: the clutch is pulled for the rider, so the engine cannot stall
 	deltaTime: number,
 }
@@ -214,9 +215,10 @@ function Drivetrain.new(machine: Machine, tuning: Tuning?)
 			end
 
 			local fade = 1 - math.clamp((temperature - 145) / 80, 0, 0.45)
+			local condition = math.clamp(input.condition or 1, 0, 1)
 			local result = engine.step(state, {
-				throttle = if input.braking then 0 else input.throttle * fade,
-				fuelAvailable = true, ignitionEnabled = ignition and not seized, starterTorqueNm = 0,
+				throttle = if input.braking then 0 else input.throttle * fade * (0.55 + 0.45 * condition),
+				fuelAvailable = true, ignitionEnabled = ignition and not seized and condition > 0, starterTorqueNm = 0,
 				drivetrainTorqueNm = torque, deltaTimeSeconds = h,
 			})
 			state = result.state
