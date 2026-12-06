@@ -5,6 +5,7 @@
 local ClutchModel = require(script.Parent.ClutchModel)
 local EngineModel = require(script.Parent.EngineModel)
 local Units = require(script.Parent.Units)
+local Upgrades = require(script.Parent.Parent.Progression.Upgrades)
 
 export type Machine = {
 	powerHp: number,
@@ -13,6 +14,7 @@ export type Machine = {
 	wheelRadiusM: number,
 	topSpeeds: { number }, -- km/h in each gear, as the factory built it
 	pedals: boolean?,
+	centrifugal: boolean?, -- moped style clutch that lets go on its own below about 2000 rpm
 }
 
 export type Tuning = { [string]: number } -- upgrade id -> level
@@ -25,6 +27,7 @@ export type Input = {
 	slope: number, -- radians, uphill is positive
 	braking: boolean,
 	occupied: boolean,
+	assist: boolean?, -- automatic mode: the clutch is pulled for the rider, so the engine cannot stall
 	deltaTime: number,
 }
 
@@ -35,6 +38,8 @@ export type Output = {
 	engagement: number,
 	temperature: number,
 	stalled: boolean,
+	seized: boolean,
+	engineBraking: boolean, -- the engine is slowing the bike down with the throttle closed
 }
 
 local GRAVITY = 9.81
@@ -43,6 +48,12 @@ local ROLLING = 0.018
 local AIR = 0.6 -- half the density of air
 local EFFICIENCY = 0.86
 local SUBSTEP = 1 / 240
+-- An air-cooled engine that stays this hot seizes, and only runs again after cooling down.
+local SEIZE_TEMPERATURE = 200
+local SEIZE_RECOVERED = 110
+-- A centrifugal clutch is open at idle and fully closed by here.
+local CENTRIFUGAL_OPEN_RPM = 1900
+local CENTRIFUGAL_CLOSED_RPM = 2800
 
 local Drivetrain = {}
 
@@ -51,6 +62,7 @@ function Drivetrain.new(machine: Machine, tuning: Tuning?)
 		return if tuning then tuning[id] or 0 else 0
 	end
 
+	local extraHeat = Upgrades.extraHeat(tuning)
 	local twoStroke = machine.strokes == 2
 	local basePowerRPM = if twoStroke then 5200 else 5000
 	local powerRPM = basePowerRPM + 150 * level("exhaust")
@@ -58,7 +70,7 @@ function Drivetrain.new(machine: Machine, tuning: Tuning?)
 	local idle = 1100
 
 	local basePower = machine.powerHp * 735.5
-	local power = basePower * (1 + 0.1 * level("engine")) * (1 + 0.04 * level("exhaust"))
+	local power = basePower * Upgrades.powerMultiplier(tuning)
 	local torqueAtPower = power / (powerRPM * Units.RPM_TO_RAD_PER_SECOND)
 	local peakTorque = torqueAtPower * (if twoStroke then 1.18 else 1.14)
 	local friction = peakTorque * 0.05
@@ -109,6 +121,8 @@ function Drivetrain.new(machine: Machine, tuning: Tuning?)
 	local ignition = false
 	local leverRelease = 0 -- how far the clutch lever has been let out
 	local temperature = 20
+	local seized = false
+	local lastTorque = 0 -- clutch torque of the latest substep; negative when the wheel drives the engine
 
 	local self = {}
 	self.redline = redline
@@ -124,6 +138,9 @@ function Drivetrain.new(machine: Machine, tuning: Tuning?)
 
 	-- Kick the engine over. The gearbox must be disconnected by the caller.
 	function self.start(): boolean
+		if seized then
+			return false
+		end
 		ignition = true
 		state = { rpm = 0, running = false }
 		for _ = 1, 240 do
@@ -150,6 +167,10 @@ function Drivetrain.new(machine: Machine, tuning: Tuning?)
 		return state.running
 	end
 
+	function self.isSeized(): boolean
+		return seized
+	end
+
 	function self.step(input: Input): Output
 		local speed = input.speed
 		local stalled = false
@@ -168,9 +189,14 @@ function Drivetrain.new(machine: Machine, tuning: Tuning?)
 			engagement = leverRelease
 			local gearbox = self.gearboxRPM(speed, input.gear)
 			if state.running and engagement > 0 then
-				if (input.throttle < 0.05 or input.braking) and gearbox < idle * 1.2 then
-					engagement = 0 -- coming to a stop: the rider squeezes the clutch
-				elseif input.gear <= 2 and gearbox < peakTorqueRPM * 0.7 then
+				if machine.centrifugal then
+					-- Open at idle, so a moped never creeps or stalls at a stop; it bites as the revs climb.
+					engagement *= math.clamp(
+						(state.rpm - CENTRIFUGAL_OPEN_RPM) / (CENTRIFUGAL_CLOSED_RPM - CENTRIFUGAL_OPEN_RPM), 0, 1
+					)
+				elseif (input.throttle < 0.05 or input.braking) and gearbox < idle * 1.2 and input.assist then
+					engagement = 0 -- automatic mode squeezes the clutch for the rider; in manual the engine stalls
+				elseif input.gear <= 2 and gearbox < peakTorqueRPM * 0.7 and (input.throttle >= 0.05 or input.assist) then
 					-- Feathering the clutch in a low gear keeps the revs up while pulling away.
 					local launch = idle + input.throttle * (peakTorqueRPM * 0.75 - idle)
 					local biting = math.max(idle * 0.8, launch - 700)
@@ -190,11 +216,12 @@ function Drivetrain.new(machine: Machine, tuning: Tuning?)
 			local fade = 1 - math.clamp((temperature - 145) / 80, 0, 0.45)
 			local result = engine.step(state, {
 				throttle = if input.braking then 0 else input.throttle * fade,
-				fuelAvailable = true, ignitionEnabled = ignition, starterTorqueNm = 0,
+				fuelAvailable = true, ignitionEnabled = ignition and not seized, starterTorqueNm = 0,
 				drivetrainTorqueNm = torque, deltaTimeSeconds = h,
 			})
 			state = result.state
 			stalled = stalled or result.stalled
+			lastTorque = torque
 
 			local drive = 0
 			if ratio then
@@ -222,13 +249,23 @@ function Drivetrain.new(machine: Machine, tuning: Tuning?)
 
 			local load = if state.running then input.throttle * state.rpm / redline else 0
 			local target = if state.running
-				then 70 + load * 140 - math.min(math.abs(speed), 22) * 3 - 14 * level("cooling")
+				then 70 + load * 140 - math.min(math.abs(speed), 22) * 3 - 14 * level("cooling") + extraHeat
 				else 20
 			temperature += (math.max(20, target) - temperature) * h / (if target > temperature then 45 else 30)
+			if state.running and temperature > SEIZE_TEMPERATURE then
+				-- Cooked: the piston seizes and the engine dies until it has cooled down.
+				seized = true
+				state = { rpm = 0, running = false }
+				stalled = true
+			elseif seized and temperature < SEIZE_RECOVERED then
+				seized = false
+			end
 		end
 		return {
 			speed = speed, rpm = state.rpm, running = state.running,
 			engagement = engagement, temperature = temperature, stalled = stalled,
+			seized = seized,
+			engineBraking = state.running and input.throttle < 0.05 and engagement > 0.5 and lastTorque < -0.3,
 		}
 	end
 

@@ -106,6 +106,17 @@ function Hud.create()
 		Theme.text({ Size = UDim2.fromScale(1, 1), TextSize = 9, Text = entry[1] .. " " .. entry[2] }, chip)
 	end
 
+	-- Short messages from the vehicle: stalls, bump starts, air time bonuses.
+	local notice = Theme.panelFrame({
+		Name = "Notice", Visible = false, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 22),
+		Size = UDim2.fromOffset(560, 40), BackgroundTransparency = 0.1,
+	}, gui)
+	local noticeText = Theme.text({
+		Size = UDim2.fromScale(1, 1), Font = Enum.Font.GothamBold, TextSize = 15, TextWrapped = true,
+	}, notice)
+	local lastNoticeId = 0
+	local noticeUntil = 0
+
 	local vehicle: Model? = nil
 	local shown = 0
 	local self = {}
@@ -115,6 +126,10 @@ function Hud.create()
 		shown = 0
 		panel.Visible = model ~= nil
 		nameText.Text = if model then model.Name else ""
+		-- Messages from before this ride are not replayed.
+		lastNoticeId = if model then ((model:GetAttribute("NoticeId") or 0) :: number) else 0
+		noticeUntil = 0
+		notice.Visible = false
 	end
 
 	function self.update()
@@ -132,14 +147,29 @@ function Hud.create()
 		speedText.Text = tostring(speed)
 		gearText.Text = if gear == 0 then "N" else tostring(gear)
 		gearText.TextColor3 = if gear == 0 then Theme.green else Theme.cream
-		engineLamp.Text = if running then "ENGINE ON" else "ENGINE OFF"
-		engineLamp.BackgroundColor3 = if running then Theme.green else Theme.red
+		local stalled = model:GetAttribute("Stalled") == true
+		if stalled then
+			engineLamp.Text = "STALLED"
+			engineLamp.BackgroundColor3 = if math.floor(os.clock() * 4) % 2 == 0 then Theme.red else Theme.amber
+		else
+			engineLamp.Text = if running then "ENGINE ON" else "ENGINE OFF"
+			engineLamp.BackgroundColor3 = if running then Theme.green else Theme.red
+		end
+		local noticeId = (model:GetAttribute("NoticeId") or 0) :: number
+		if noticeId ~= lastNoticeId then
+			lastNoticeId = noticeId
+			noticeText.Text = tostring(model:GetAttribute("Notice") or "")
+			noticeUntil = os.clock() + 4
+		end
+		notice.Visible = os.clock() < noticeUntil
 		gearLamp.Text = if automatic then "AUTO GEARS" else "MANUAL"
 		gearLamp.BackgroundColor3 = if automatic then Theme.amber else Theme.raised
 		local redline = (model:GetAttribute("Redline") or 6200) :: number
 		local temperature = (model:GetAttribute("EngineTemp") or 20) :: number
-		tempText.Text = if temperature > 145 then `OVERHEATING {temperature}°C` else `Head {temperature}°C`
-		tempText.TextColor3 = if temperature > 145 then Theme.red else Theme.muted
+		local engineBraking = model:GetAttribute("EngineBraking") == true
+		local heat = if temperature > 145 then `OVERHEATING {temperature}°C` else `Head {temperature}°C`
+		tempText.Text = if engineBraking then `ENGINE BRAKE  ·  {heat}` else heat
+		tempText.TextColor3 = if temperature > 145 then Theme.red elseif engineBraking then Theme.amber else Theme.muted
 		local lit = math.floor(rpm / redline * SEGMENTS + 0.5)
 		for index, bar in ipairs(revBars) do
 			bar.BackgroundColor3 = if index > lit then Theme.raised

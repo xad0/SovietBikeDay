@@ -67,7 +67,7 @@ function GarageMenu.start()
 	local rows: { { upgrade: any, info: TextLabel, buy: TextButton } } = {}
 	for index, upgrade in ipairs(Upgrades.list) do
 		local row = Theme.panelFrame({
-			Position = UDim2.fromOffset(12, 44 + (index - 1) * 47), Size = UDim2.new(1, -24, 0, 42),
+			Position = UDim2.fromOffset(12, 42 + (index - 1) * 40), Size = UDim2.new(1, -24, 0, 36),
 			BackgroundColor3 = Theme.raised,
 		}, shop)
 		local info = Theme.text({
@@ -75,7 +75,7 @@ function GarageMenu.start()
 			TextXAlignment = Enum.TextXAlignment.Left,
 		}, row)
 		local buy = Theme.button({
-			Position = UDim2.new(1, -148, 0, 6), Size = UDim2.fromOffset(138, 30), BackgroundColor3 = Theme.red, Text = "",
+			Position = UDim2.new(1, -148, 0, 3), Size = UDim2.fromOffset(138, 30), BackgroundColor3 = Theme.red, Text = "",
 		}, row)
 		buy.Activated:Connect(function()
 			if shopVehicle then
@@ -95,13 +95,15 @@ function GarageMenu.start()
 		local encoded = player:GetAttribute("Upgrades")
 		local owned = if type(encoded) == "string" then HttpService:JSONDecode(encoded) else {}
 		local tuning = owned[spec.id] or {}
-		shopTitle.Text = `UPGRADES · {spec.name}`
+		shopTitle.Text = `UPGRADES · {spec.name} · {string.format("%.1f", spec.powerHp * Upgrades.powerMultiplier(tuning))} hp`
 		for _, row in ipairs(rows) do
 			local level = tuning[row.upgrade.id] or 0
 			local price = Upgrades.price(row.upgrade, spec.category, level)
-			row.info.Text = `{row.upgrade.name}  [{level}/{#row.upgrade.prices}]  ·  {row.upgrade.effect}`
-			row.buy.Text = if price then `BUY  {price} rub` else "MAXED"
-			row.buy.BackgroundColor3 = if price and rubles >= price then Theme.red else Theme.panel
+			local blocked = if price then Upgrades.blocked(row.upgrade, tuning) else nil
+			row.info.Text = `{row.upgrade.name}  [{level}/{#row.upgrade.prices}]  ·  {blocked or row.upgrade.effect}`
+			row.info.TextColor3 = if blocked then Theme.amber else Theme.cream
+			row.buy.Text = if not price then "MAXED" elseif blocked then "LOCKED" else `BUY  {price} rub`
+			row.buy.BackgroundColor3 = if price and not blocked and rubles >= price then Theme.red else Theme.panel
 		end
 	end
 	player:GetAttributeChangedSignal("Rubles"):Connect(refreshShop)

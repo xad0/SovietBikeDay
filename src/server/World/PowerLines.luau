@@ -13,6 +13,12 @@ local SPACING = 78
 local ROADS = { "R1", "R2", "R3", "R5", "R7", "R11", "R12" }
 local LIT_ROADS: { [string]: boolean } = { R2 = true, R3 = true, R11 = true }
 local WIRE_SEGMENTS = 4
+-- A pole stands this far beyond the edge of its own road...
+local POLE_OFFSET = 10
+-- ...and never closer than this to the edge of any road. The roads are cut 4 studs wider than they
+-- are drawn, so anything under 4 would stand in the carved bed. Checked offline by
+-- scripts/verify_pole_clearance.py, which reads these two numbers.
+local KEEP_CLEAR = 8
 
 local rgb = Color3.fromRGB
 local concrete = rgb(168, 164, 153)
@@ -58,7 +64,7 @@ local function roadSamples(): (Vector3) -> boolean
 				local point = RoadNetworkData.evaluateSegment(id, segment, step / steps)
 				local key = `{math.floor(point.X / CELL)},{math.floor(point.Z / CELL)}`
 				cells[key] = cells[key] or {}
-				table.insert(cells[key], { x = point.X, z = point.Z, limit = road.width / 2 + 4 })
+				table.insert(cells[key], { x = point.X, z = point.Z, limit = road.width / 2 + KEEP_CLEAR })
 			end
 		end
 	end
@@ -203,7 +209,7 @@ function PowerLines.build(parent: Instance)
 				end
 				local flat = Vector3.new(tangent.X, 0, tangent.Z).Unit
 				local away = Vector3.new(-flat.Z, 0, flat.X)
-				local spot = point + away * (road.width / 2 + 7)
+				local spot = point + away * (road.width / 2 + POLE_OFFSET)
 				if not isOffRoads(spot) then
 					continue -- a junction: try again a few studs further on
 				end

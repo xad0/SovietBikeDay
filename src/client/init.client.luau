@@ -45,6 +45,7 @@ local Controllers = script:WaitForChild("Controllers")
 local Hud = require(Controllers:WaitForChild("Hud"))
 local hud = Hud.create()
 require(Controllers:WaitForChild("GarageMenu")).start()
+require(Controllers:WaitForChild("Wallet")).start()
 require(Controllers:WaitForChild("MiniMap")).start()
 
 local function handleAction(actionName: string, inputState: Enum.UserInputState): Enum.ContextActionResult

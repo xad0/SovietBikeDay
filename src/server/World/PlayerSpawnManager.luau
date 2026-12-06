@@ -7,6 +7,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local RoadNetworkData = require(Shared:WaitForChild("World"):WaitForChild("RoadNetworkData"))
+local SpawnHouse = require(script.Parent.SpawnHouse)
 
 local PlayerSpawnManager = {}
 
@@ -14,6 +15,7 @@ local SPAWN_FOLDER_NAME = "PamiskePlayerSpawn"
 local ROAD_ID = "R2"
 local ROAD_POINT_INDEX = 4
 local SPAWN_OFFSET_STUDS = 38
+local DEPTH_HALF = 7 -- half the spawn house's depth
 local spawnLocation: SpawnLocation? = nil
 local spawnCFrame = CFrame.identity
 local vehicleSpawnCFrame = CFrame.identity
@@ -187,6 +189,17 @@ function PlayerSpawnManager.start(): CFrame
 	end
 	local vehiclePosition = Vector3.new(parkedPosition.X, vehicleGroundY + 1.5, parkedPosition.Z)
 	vehicleSpawnCFrame = CFrame.lookAt(vehiclePosition, vehiclePosition - tangent)
+
+	-- The house stands behind the parked vehicle, door towards the road. A failure here must never
+	-- stop players from spawning.
+	local houseCentre = position + roadside * (10 + 8 + DEPTH_HALF)
+	local houseFolder = Workspace:FindFirstChild(SPAWN_FOLDER_NAME)
+	if houseFolder then
+		local built, problem = pcall(SpawnHouse.build, houseFolder, houseCentre, -roadside)
+		if not built then
+			warn("[PlayerSpawnManager] Spawn house failed: " .. tostring(problem))
+		end
+	end
 
 	-- Only disable Roblox's automatic loading after both surveyed spawn locations are valid.
 	isStarted = true

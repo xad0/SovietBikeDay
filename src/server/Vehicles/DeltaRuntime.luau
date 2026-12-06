@@ -825,6 +825,26 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 	local frontWheelBase = frontWheelJoint.C0
 	local rearWheelBase = rearWheelJoint.C0
 	local steerPosition = 0
+	-- Mopeds have a centrifugal clutch and no lever: they never stall at a stop and shift without one.
+	local centrifugal = spec.category == "Mopeds"
+	-- Upgrade levels must be declared before anything below reads them.
+	local tuning: { [string]: number } = {}
+	local function readTuning()
+		local encoded = vehicle:GetAttribute("Tuning")
+		tuning = if type(encoded) == "string" then HttpService:JSONDecode(encoded) else {}
+	end
+	readTuning()
+	-- Short messages for the dashboard ("Stalled!", air-time bonus and so on).
+	local noticeCount = 0
+	local function notify(text: string)
+		noticeCount += 1
+		vehicle:SetAttribute("Notice", text)
+		vehicle:SetAttribute("NoticeId", noticeCount)
+	end
+	local lastRunning = false
+	local spawnedAt = os.clock()
+	local airTime = 0
+	vehicle:SetAttribute("Stalled", false)
 	local factorySetup = Suspension.setups[spec.category]
 	local function buildSetup(): Suspension.Setup
 		local level = tuning.suspension or 0
@@ -850,16 +870,11 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 	local lastShiftAt = 0
 	local headlight = vehicle:FindFirstChild("Headlight", true) :: SpotLight
 	local brakeLight = vehicle:FindFirstChild("BrakeLight", true) :: PointLight
-	local tuning: { [string]: number } = {}
-	local function readTuning()
-		local encoded = vehicle:GetAttribute("Tuning")
-		tuning = if type(encoded) == "string" then HttpService:JSONDecode(encoded) else {}
-	end
-	readTuning()
 	local function buildDrivetrain()
 		return Drivetrain.new({
 			powerHp = spec.powerHp, massKg = spec.massKg, strokes = if spec.engine == "boxer" then 4 else 2,
 			wheelRadiusM = wheelRadiusStuds * metersPerStud, topSpeeds = spec.topSpeeds, pedals = spec.pedals,
+			centrifugal = centrifugal,
 		}, tuning)
 	end
 	local drivetrain = buildDrivetrain()
@@ -899,8 +914,16 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		if action == "engine" then
 			if drivetrain.isRunning() then
 				drivetrain.stop()
+				lastRunning = false
+				vehicle:SetAttribute("Stalled", false)
+			elseif drivetrain.isSeized() then
+				notify("Engine seized from overheating. Let it cool down first.")
+			elseif gear ~= 0 and not centrifugal and not automatic and not input.clutch then
+				notify("In gear: hold the clutch (Shift) or select neutral to start.")
 			else
 				drivetrain.start()
+				lastRunning = drivetrain.isRunning()
+				vehicle:SetAttribute("Stalled", false)
 			end
 			vehicle:SetAttribute("EngineRunning", drivetrain.isRunning())
 		elseif action == "input" and typeof(value) == "table" then
@@ -913,8 +936,15 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			lastInputAt = now
 		elseif action == "shift" and typeof(value) == "table" then
 			local direction = tonumber(value.direction)
-			if (direction ~= -1 and direction ~= 1) or value.clutch ~= true then return end
-			input.clutch = true
+			if direction ~= -1 and direction ~= 1 then return end
+			if centrifugal then
+				-- No lever: lifting off the throttle for a moment is enough.
+				shiftUntil = os.clock() + 0.16
+			elseif value.clutch ~= true then
+				return
+			else
+				input.clutch = true
+			end
 			gear = math.clamp(gear + direction, 0, #spec.topSpeeds)
 			vehicle:SetAttribute("Gear", gear)
 		elseif action == "auto" then
@@ -929,6 +959,10 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 	seat:GetPropertyChangedSignal("Occupant"):Connect(function()
 		if not seat.Occupant then
 			drivetrain.stop()
+			lastRunning = false
+			airTime = 0
+			vehicle:SetAttribute("Stalled", false)
+			vehicle:SetAttribute("EngineBraking", false)
 			throttleOpen = 0
 			gear = 0
 			input = { throttle = 0, steer = 0, clutch = false }
@@ -1006,8 +1040,51 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			slope = -pitch,
 			braking = braking,
 			occupied = occupant ~= nil,
+			assist = automatic,
 			deltaTime = deltaTime,
 		})
+
+		-- Tell the rider when the engine dies or catches again.
+		if occupant then
+			if lastRunning and not result.running then
+				if result.seized then
+					notify("Engine seized from overheating! Let it cool down, then press F.")
+				elseif centrifugal then
+					notify("Engine died. Press F to restart.")
+				elseif automatic then
+					notify("Engine died. Press F to restart.")
+				else
+					notify("Stalled! Hold the clutch (Shift) and press F, or roll and let the clutch out to bump-start.")
+				end
+				vehicle:SetAttribute("Stalled", true)
+			elseif not lastRunning and result.running then
+				vehicle:SetAttribute("Stalled", false)
+				notify("Bump-started!")
+			end
+		end
+		lastRunning = result.running
+
+		-- Air time pays a small bonus when the bike lands again.
+		local airborne = false
+		if occupant then
+			if frontHeight and rearHeight then
+				airborne = root.Position.Y - (frontHeight + rearHeight) / 2 > spec.scale + 2.5
+			else
+				airborne = true
+			end
+		end
+		if airborne then
+			airTime += deltaTime
+		else
+			if occupant and airTime >= 0.9 and os.clock() - spawnedAt > 3 then
+				local rider = Players:GetPlayerFromCharacter(occupant.Parent)
+				local bonus = math.min(60, math.floor((airTime - 0.6) * 25))
+				if rider and bonus >= 5 and Progression.award(rider, bonus) then
+					notify(`Air time {string.format("%.1f", airTime)}s: +{bonus} rubles`)
+				end
+			end
+			airTime = 0
+		end
 		if reversing and occupant then
 			-- Paddling backwards with both feet.
 			speed = approach(speed, input.throttle * reverseSpeedLimit * 0.5, 5 * deltaTime)
@@ -1093,6 +1170,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		vehicle:SetAttribute("EngineRPM", math.floor(result.rpm))
 		vehicle:SetAttribute("ClutchEngaged", result.engagement > 0.95)
 		vehicle:SetAttribute("EngineTemp", math.floor(result.temperature))
+		vehicle:SetAttribute("EngineBraking", result.engineBraking)
 		if occupant and result.running and speed > 3 then
 			local rider = Players:GetPlayerFromCharacter(occupant.Parent)
 			if rider then

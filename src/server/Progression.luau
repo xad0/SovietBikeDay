@@ -96,6 +96,23 @@ function Progression.addDistance(player: Player, studs: number)
 	end
 end
 
+-- Bonus rubles, such as air time. Only server code calls this; the cap guards against a bad amount.
+local MAX_AWARD = 100
+function Progression.award(player: Player, rubles: number): boolean
+	local profile = profiles[player]
+	if not profile or rubles ~= rubles then
+		return false
+	end
+	local amount = math.floor(math.clamp(rubles, 0, MAX_AWARD))
+	if amount < 1 then
+		return false
+	end
+	profile.rubles += amount
+	profile.dirty = true
+	player:SetAttribute("Rubles", profile.rubles)
+	return true
+end
+
 function Progression.buy(player: Player, vehicleId: string, category: string, upgradeId: any): (boolean, string)
 	local profile = profiles[player]
 	local upgrade = Upgrades.find(upgradeId)
@@ -107,6 +124,10 @@ function Progression.buy(player: Player, vehicleId: string, category: string, up
 	local price = Upgrades.price(upgrade, category, current)
 	if not price then
 		return false, "Already fully upgraded."
+	end
+	local blocked = Upgrades.blocked(upgrade, tuning)
+	if blocked then
+		return false, blocked
 	end
 	if profile.rubles < price then
 		return false, `You need {price - profile.rubles} more rubles. Go for a ride!`
