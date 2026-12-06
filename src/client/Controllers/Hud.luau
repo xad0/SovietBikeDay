@@ -1,5 +1,11 @@
 --!strict
--- Riding dashboard: speedometer dial, rev bar, gear box and engine lamps.
+-- Riding interface, in three separate pieces:
+--   speedometer (bottom right): speed, gear, gearbox mode, clutch and a rev bar
+--   engine panel (beside it): what the engine is doing, its health and its temperature
+--   controls card (bottom left): the keys, hidden or shown with H
+-- plus a banner at the top for short messages from the vehicle.
+
+local UserInputService = game:GetService("UserInputService")
 
 local Theme = require(script.Parent.Theme)
 
@@ -9,20 +15,66 @@ local DIAL_MAX = 140
 local SWEEP = 240 -- degrees from zero to full scale
 local SEGMENTS = 20
 
-function Hud.create()
-		local gui = Theme.screen("RideHud", 2)
-	local panel = Theme.panelFrame({
-		Name = "Dashboard", Visible = false, Size = UDim2.fromOffset(380, 190),
-		AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -18, 1, -18),
-		BackgroundTransparency = 0.08,
-	}, gui)
-	Theme.fitScale(panel, 900, 560)
+local function caption(parent: Instance, text: string, x: number, y: number, width: number): TextLabel
+	return Theme.text({
+		Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(width, 14), Text = text, TextSize = 10,
+		TextColor3 = Theme.muted, TextXAlignment = Enum.TextXAlignment.Left,
+	}, parent)
+end
 
+-- A labelled horizontal meter. Returns functions to set its fill (0-1), colour and value text.
+local function meter(parent: Instance, title: string, y: number): (number, Color3, string) -> ()
+	caption(parent, title, 14, y, 120)
+	local value = Theme.text({
+		Position = UDim2.fromOffset(134, y), Size = UDim2.fromOffset(132, 14), TextSize = 11,
+		Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Right,
+	}, parent)
+	local track = Theme.make("Frame", {
+		Position = UDim2.fromOffset(14, y + 18), Size = UDim2.fromOffset(252, 8),
+		BackgroundColor3 = Theme.raised, BorderSizePixel = 0,
+	}, parent)
+	Theme.round(track, 4)
+	local fill = Theme.make("Frame", { Size = UDim2.fromScale(0, 1), BorderSizePixel = 0 }, track)
+	Theme.round(fill, 4)
+	return function(fraction: number, color: Color3, text: string)
+		fill.Size = UDim2.fromScale(math.clamp(fraction, 0, 1), 1)
+		fill.BackgroundColor3 = color
+		value.Text = text
+		value.TextColor3 = color
+	end
+end
+
+local function lamp(parent: Instance, x: number, y: number, width: number, height: number, size: number): TextLabel
+	local label = Theme.text({
+		Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(width, height),
+		Font = Enum.Font.GothamBold, TextSize = size,
+	}, parent)
+	label.BackgroundTransparency = 0
+	label.BackgroundColor3 = Theme.raised
+	Theme.round(label, 6)
+	return label
+end
+
+function Hud.create()
+	local gui = Theme.screen("RideHud", 2)
+
+	-- Speedometer and engine panel sit in one frame that scales together on small screens.
+	local cluster = Theme.make("Frame", {
+		Name = "Dashboard", Visible = false, BackgroundTransparency = 1, Size = UDim2.fromOffset(600, 230),
+		AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -18, 1, -18),
+	}, gui)
+	Theme.fitScale(cluster, 900, 560)
+
+	-- ===== Speedometer =====
+	local speedo = Theme.panelFrame({
+		Name = "Speedometer", Position = UDim2.fromOffset(300, 0), Size = UDim2.fromOffset(300, 230),
+		BackgroundTransparency = 0.08,
+	}, cluster)
 	local dial = Theme.make("Frame", {
-		Position = UDim2.fromOffset(12, 12), Size = UDim2.fromOffset(166, 166),
+		Position = UDim2.fromOffset(12, 12), Size = UDim2.fromOffset(176, 176),
 		BackgroundColor3 = Color3.fromRGB(14, 16, 14), BorderSizePixel = 0,
-	}, panel)
-	Theme.round(dial, 83)
+	}, speedo)
+	Theme.round(dial, 88)
 	Theme.outline(dial, Theme.muted, 3)
 
 	-- Places a child on the dial at a speed value, turned to point outward.
@@ -33,7 +85,7 @@ function Hud.create()
 	end
 	for value = 0, DIAL_MAX, 10 do
 		local major = value % 20 == 0
-		local position, degrees = onDial(value, 74)
+		local position, degrees = onDial(value, 79)
 		Theme.make("Frame", {
 			AnchorPoint = Vector2.new(0.5, 0.5), Position = position, Rotation = degrees,
 			Size = UDim2.fromOffset(if major then 3 else 1, if major then 10 else 6),
@@ -41,14 +93,14 @@ function Hud.create()
 		}, dial)
 		if major then
 			Theme.text({
-				AnchorPoint = Vector2.new(0.5, 0.5), Position = (onDial(value, 58)),
+				AnchorPoint = Vector2.new(0.5, 0.5), Position = (onDial(value, 62)),
 				Size = UDim2.fromOffset(28, 14), Text = tostring(value), TextSize = 10,
 			}, dial)
 		end
 	end
 	local needle = Theme.make("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(3, 128), BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(3, 136), BackgroundTransparency = 1,
 	}, dial)
 	Theme.make("Frame", { Size = UDim2.new(1, 0, 0.5, 0), BackgroundColor3 = Theme.red, BorderSizePixel = 0 }, needle)
 	local hub = Theme.make("Frame", {
@@ -65,45 +117,69 @@ function Hud.create()
 		TextSize = 10, TextColor3 = Theme.muted, Text = "km/h",
 	}, dial)
 
-	local nameText = Theme.text({
-		Position = UDim2.fromOffset(190, 12), Size = UDim2.fromOffset(178, 22),
-		Font = Enum.Font.GothamBold, TextSize = 15, TextXAlignment = Enum.TextXAlignment.Left,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-	}, panel)
+	-- Gear box with its label, then gearbox mode and clutch lamps.
 	local gearBox = Theme.panelFrame({
-		Position = UDim2.fromOffset(190, 40), Size = UDim2.fromOffset(62, 62), BackgroundColor3 = Theme.raised,
-	}, panel)
-	local gearText = Theme.text({ Size = UDim2.fromScale(1, 1), Font = Enum.Font.GothamBlack, TextSize = 34, Text = "N" }, gearBox)
-	local function lamp(y: number): TextLabel
-		local label = Theme.text({
-			Position = UDim2.fromOffset(262, y), Size = UDim2.fromOffset(106, 28),
-			Font = Enum.Font.GothamBold, TextSize = 12,
-		}, panel)
-		label.BackgroundTransparency = 0
-		label.BackgroundColor3 = Theme.raised
-		Theme.round(label, 6)
-		return label
-	end
-	local engineLamp = lamp(40)
-	local gearLamp = lamp(74)
+		Position = UDim2.fromOffset(200, 12), Size = UDim2.fromOffset(88, 88), BackgroundColor3 = Theme.raised,
+	}, speedo)
+	Theme.text({
+		Position = UDim2.fromOffset(0, 6), Size = UDim2.new(1, 0, 0, 12), Text = "GEAR", TextSize = 10, TextColor3 = Theme.muted,
+	}, gearBox)
+	local gearText = Theme.text({
+		Position = UDim2.fromOffset(0, 18), Size = UDim2.new(1, 0, 1, -22),
+		Font = Enum.Font.GothamBlack, TextSize = 50, Text = "N",
+	}, gearBox)
+	local modeLamp = lamp(speedo, 200, 110, 88, 28, 12)
+	local clutchLamp = lamp(speedo, 200, 144, 88, 28, 12)
 
 	local revBars: { Frame } = {}
 	for index = 1, SEGMENTS do
 		revBars[index] = Theme.make("Frame", {
-			Position = UDim2.fromOffset(190 + (index - 1) * 9, 112), Size = UDim2.fromOffset(7, 18),
+			Position = UDim2.fromOffset(12 + (index - 1) * 14, 198), Size = UDim2.fromOffset(11, 20),
 			BackgroundColor3 = Theme.raised, BorderSizePixel = 0,
-		}, panel)
+		}, speedo)
 	end
 
-	local tempText = Theme.text({
-		Position = UDim2.fromOffset(190, 100), Size = UDim2.fromOffset(178, 12), TextSize = 10,
-		TextColor3 = Theme.muted, TextXAlignment = Enum.TextXAlignment.Right,
-	}, panel)
-	local keys = { { "F", "engine" }, { "W S", "drive" }, { "A D", "steer" }, { "G", "auto" }, { "Q E", "gear" }, { "SPACE", "off" } }
-	for index, entry in ipairs(keys) do
-		local x, y = 190 + ((index - 1) % 3) * 61, 138 + (if index > 3 then 22 else 0)
-		local chip = Theme.panelFrame({ Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(57, 19), BackgroundColor3 = Theme.raised }, panel)
-		Theme.text({ Size = UDim2.fromScale(1, 1), TextSize = 9, Text = entry[1] .. " " .. entry[2] }, chip)
+	-- ===== Engine panel =====
+	local enginePanel = Theme.panelFrame({
+		Name = "Engine", Position = UDim2.fromOffset(0, 62), Size = UDim2.fromOffset(280, 168),
+		BackgroundTransparency = 0.08,
+	}, cluster)
+	local nameText = Theme.text({
+		Position = UDim2.fromOffset(14, 8), Size = UDim2.fromOffset(252, 20),
+		Font = Enum.Font.GothamBold, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	}, enginePanel)
+	local engineLamp = lamp(enginePanel, 14, 32, 252, 34, 15)
+	local setHealth = meter(enginePanel, "ENGINE HEALTH", 74)
+	local setTemperature = meter(enginePanel, "TEMPERATURE", 112)
+	local brakeTag = Theme.text({
+		Position = UDim2.fromOffset(14, 146), Size = UDim2.fromOffset(252, 14), TextSize = 11,
+		Font = Enum.Font.GothamBold, TextColor3 = Theme.amber, TextXAlignment = Enum.TextXAlignment.Left,
+	}, enginePanel)
+
+	-- ===== Controls card (H to hide or show) =====
+	local keys = Theme.panelFrame({
+		Name = "Controls", AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 18, 1, -18),
+		Size = UDim2.fromOffset(212, 190), BackgroundTransparency = 0.08, Visible = false,
+	}, gui)
+	Theme.fitScale(keys, 900, 560)
+	Theme.text({
+		Position = UDim2.fromOffset(14, 8), Size = UDim2.fromOffset(184, 18), Text = "CONTROLS  (H to hide)",
+		TextSize = 11, TextColor3 = Theme.muted, TextXAlignment = Enum.TextXAlignment.Left,
+	}, keys)
+	local lines = {
+		{ "F", "Start / stop engine" }, { "W  S", "Throttle / brake" }, { "A  D", "Steer" },
+		{ "Shift", "Clutch (hold)" }, { "E  Q", "Gear up / down (with clutch)" },
+		{ "G", "Automatic gears" }, { "Space", "Get off" },
+	}
+	for index, entry in ipairs(lines) do
+		local y = 30 + (index - 1) * 22
+		local chip = Theme.panelFrame({ Position = UDim2.fromOffset(14, y), Size = UDim2.fromOffset(52, 18), BackgroundColor3 = Theme.raised }, keys)
+		Theme.text({ Size = UDim2.fromScale(1, 1), TextSize = 10, Font = Enum.Font.GothamBold, Text = entry[1] }, chip)
+		Theme.text({
+			Position = UDim2.fromOffset(74, y), Size = UDim2.fromOffset(130, 18), TextSize = 10,
+			TextXAlignment = Enum.TextXAlignment.Left, Text = entry[2],
+		}, keys)
 	end
 
 	-- Short messages from the vehicle: stalls, bump starts, air time bonuses.
@@ -119,12 +195,24 @@ function Hud.create()
 
 	local vehicle: Model? = nil
 	local shown = 0
+	local keysWanted = true
 	local self = {}
+
+	local function showKeys()
+		keys.Visible = vehicle ~= nil and keysWanted
+	end
+	UserInputService.InputBegan:Connect(function(input, processed)
+		if not processed and input.KeyCode == Enum.KeyCode.H and vehicle then
+			keysWanted = not keysWanted
+			showKeys()
+		end
+	end)
 
 	function self.setVehicle(model: Model?)
 		vehicle = model
 		shown = 0
-		panel.Visible = model ~= nil
+		cluster.Visible = model ~= nil
+		showKeys()
 		nameText.Text = if model then model.Name else ""
 		-- Messages from before this ride are not replayed.
 		lastNoticeId = if model then ((model:GetAttribute("NoticeId") or 0) :: number) else 0
@@ -147,14 +235,45 @@ function Hud.create()
 		speedText.Text = tostring(speed)
 		gearText.Text = if gear == 0 then "N" else tostring(gear)
 		gearText.TextColor3 = if gear == 0 then Theme.green else Theme.cream
-		local stalled = model:GetAttribute("Stalled") == true
-		if stalled then
+		modeLamp.Text = if automatic then "AUTO" else "MANUAL"
+		modeLamp.BackgroundColor3 = if automatic then Theme.amber else Theme.raised
+		local engaged = model:GetAttribute("ClutchEngaged") == true
+		clutchLamp.Text = if gear == 0 then "NEUTRAL" elseif engaged then "CLUTCH OUT" else "CLUTCH IN"
+		clutchLamp.BackgroundColor3 = if gear ~= 0 and not engaged then Theme.amber else Theme.raised
+
+		-- Engine state, most urgent first.
+		local health = (model:GetAttribute("EngineHealth") or 100) :: number
+		local temperature = (model:GetAttribute("EngineTemp") or 20) :: number
+		local flash = math.floor(os.clock() * 4) % 2 == 0
+		if model:GetAttribute("Cranking") == true then
+			engineLamp.Text = "STARTING..."
+			engineLamp.BackgroundColor3 = Theme.amber
+		elseif model:GetAttribute("Stalled") == true and not running then
 			engineLamp.Text = "STALLED"
-			engineLamp.BackgroundColor3 = if math.floor(os.clock() * 4) % 2 == 0 then Theme.red else Theme.amber
+			engineLamp.BackgroundColor3 = if flash then Theme.red else Theme.amber
+		elseif running and model:GetAttribute("Lugging") == true then
+			engineLamp.Text = "LUGGING: slip the clutch"
+			engineLamp.BackgroundColor3 = if flash then Theme.amber else Theme.raised
+		elseif running then
+			engineLamp.Text = "ENGINE ON"
+			engineLamp.BackgroundColor3 = Theme.green
 		else
-			engineLamp.Text = if running then "ENGINE ON" else "ENGINE OFF"
-			engineLamp.BackgroundColor3 = if running then Theme.green else Theme.red
+			engineLamp.Text = if health <= 0 then "ENGINE WRECKED" else "ENGINE OFF"
+			engineLamp.BackgroundColor3 = Theme.red
 		end
+
+		setHealth(
+			health / 100,
+			if health <= 25 then Theme.red elseif health <= 50 then Theme.amber else Theme.green,
+			`{health}%`
+		)
+		setTemperature(
+			(temperature - 20) / 200,
+			if temperature > 145 then Theme.red elseif temperature > 120 then Theme.amber else Theme.green,
+			if temperature > 145 then `HOT  {temperature}°C` else `{temperature}°C`
+		)
+		brakeTag.Text = if model:GetAttribute("EngineBraking") == true then "ENGINE BRAKING: wears the engine" else ""
+
 		local noticeId = (model:GetAttribute("NoticeId") or 0) :: number
 		if noticeId ~= lastNoticeId then
 			lastNoticeId = noticeId
@@ -162,19 +281,8 @@ function Hud.create()
 			noticeUntil = os.clock() + 4
 		end
 		notice.Visible = os.clock() < noticeUntil
-		gearLamp.Text = if automatic then "AUTO GEARS" else "MANUAL"
-		gearLamp.BackgroundColor3 = if automatic then Theme.amber else Theme.raised
+
 		local redline = (model:GetAttribute("Redline") or 6200) :: number
-		local temperature = (model:GetAttribute("EngineTemp") or 20) :: number
-		local engineBraking = model:GetAttribute("EngineBraking") == true
-		local heat = if temperature > 145 then `HOT {temperature}°C` else `Heat {temperature}°C`
-		local health = (model:GetAttribute("EngineHealth") or 100) :: number
-		local wear = `Eng {health}%`
-		local line = if engineBraking then `BRAKE · {wear} · {heat}` else `{wear} · {heat}`
-		tempText.Text = line
-		tempText.TextColor3 = if temperature > 145 or health <= 25 then Theme.red
-			elseif engineBraking or health <= 50 then Theme.amber
-			else Theme.muted
 		local lit = math.floor(rpm / redline * SEGMENTS + 0.5)
 		for index, bar in ipairs(revBars) do
 			bar.BackgroundColor3 = if index > lit then Theme.raised

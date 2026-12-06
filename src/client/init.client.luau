@@ -20,6 +20,8 @@ local throttle = 0
 local steer = 0
 local clutch = false
 local nextSend = 0
+local lastSentAt = 0
+local sentThrottle, sentSteer, sentClutch = 0, 0, false
 local heldActions: { [string]: boolean } = {}
 local seatChangedConnection: RBXScriptConnection? = nil
 
@@ -134,12 +136,19 @@ RunService.RenderStepped:Connect(function()
 		- (if heldActions.DeltaBrake then 1 else 0)
 	steer = (if heldActions.DeltaSteerRight then 1 else 0)
 		- (if heldActions.DeltaSteerLeft then 1 else 0)
-	if os.clock() >= nextSend then
-		nextSend = os.clock() + 0.05
-		controlRemote:FireServer("input", {
-			throttle = throttle,
-			steer = steer,
-			clutch = clutch,
-		})
+	-- Send the moment a control changes (no waiting for the next tick, which felt like steering lag),
+	-- and repeat every 0.1 s so the server knows the keys are still held.
+	local now = os.clock()
+	if throttle ~= sentThrottle or steer ~= sentSteer or clutch ~= sentClutch or now >= nextSend then
+		if now - lastSentAt >= 1 / 45 then
+			lastSentAt = now
+			nextSend = now + 0.1
+			sentThrottle, sentSteer, sentClutch = throttle, steer, clutch
+			controlRemote:FireServer("input", {
+				throttle = throttle,
+				steer = steer,
+				clutch = clutch,
+			})
+		end
 	end
 end)

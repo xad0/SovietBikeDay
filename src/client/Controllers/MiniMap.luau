@@ -71,12 +71,10 @@ function MiniMap.start()
 		if large then
 			border.AnchorPoint = Vector2.new(0.5, 0.5)
 			border.Position = UDim2.fromScale(0.5, 0.5)
-		elseif touch then
-			border.AnchorPoint = Vector2.new(1, 0)
-			border.Position = UDim2.new(1, -10, 0, 150)
 		else
-			border.AnchorPoint = Vector2.new(0, 1)
-			border.Position = UDim2.new(0, 18, 1, -18)
+			-- Top right, clear of the controls card (bottom left) and the dashboard (bottom right).
+			border.AnchorPoint = Vector2.new(1, 0)
+			border.Position = UDim2.new(1, -14, 0, if touch then 150 else 14)
 		end
 		pixelsPerStud = (size - 10) / mode.studs
 		sheet.Size = UDim2.fromOffset(WORLD_SIZE * pixelsPerStud, WORLD_SIZE * pixelsPerStud)

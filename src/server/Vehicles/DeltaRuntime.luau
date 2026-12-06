@@ -22,7 +22,8 @@ local metersPerStud = 0.28
 local reverseSpeedLimit = 5
 local throttleResponse = 5 -- how fast the twist grip opens, in full turns per second
 local maxSteerDegrees = 28
-local steerResponse = 4 -- how fast the handlebars move, in full locks per second
+local steerResponse = 7 -- how fast the handlebars move towards the rider's input, in full locks per second
+local steerReturn = 11 -- and how fast they come back to centre when the rider lets go or reverses
 local maxYawRate = 1.7 -- radians per second at low speed
 
 local kilometersPerHourPerStudPerSecond = 0.28 * 3.6
@@ -847,6 +848,9 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 	local health = 100
 	local saveTimer = 0
 	local lastHealthNotice = 100
+	local crankingUntil = 0 -- the starter motor is turning the engine over until this time
+	local lastTemperature = 20
+	local luggingAt = 0
 	local function ownerPlayer(): Player?
 		local id = vehicle:GetAttribute("OwnerUserId")
 		return if type(id) == "number" then Players:GetPlayerByUserId(id) else nil
@@ -937,6 +941,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		if action == "engine" then
 			if drivetrain.isRunning() then
 				drivetrain.stop()
+				crankingUntil = 0
 				lastRunning = false
 				vehicle:SetAttribute("Stalled", false)
 			elseif health <= 0 then
@@ -945,15 +950,18 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 				notify("Engine seized from overheating. Let it cool down first.")
 			elseif gear ~= 0 and not centrifugal and not automatic and not input.clutch then
 				notify("In gear: hold the clutch (Shift) or select neutral to start.")
+			elseif os.clock() < crankingUntil then
+				return
 			else
-				drivetrain.start()
-				lastRunning = drivetrain.isRunning()
-				vehicle:SetAttribute("Stalled", false)
+				-- The starter turns the engine over for a moment first; a cold engine takes longer.
+				local cold = math.clamp((90 - lastTemperature) / 70, 0, 1)
+				crankingUntil = os.clock() + 0.5 + 0.9 * cold
+				vehicle:SetAttribute("Cranking", true)
 			end
 			vehicle:SetAttribute("EngineRunning", drivetrain.isRunning())
 		elseif action == "input" and typeof(value) == "table" then
 			local now = os.clock()
-			if now - (lastCommand[player] or 0) < 1 / 20 then return end
+			if now - (lastCommand[player] or 0) < 1 / 60 then return end
 			lastCommand[player] = now
 			input.throttle = readAxis(value.throttle)
 			input.steer = readAxis(value.steer)
@@ -990,6 +998,9 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			vehicle:SetAttribute("EngineBraking", false)
 			throttleOpen = 0
 			gear = 0
+			crankingUntil = 0
+			vehicle:SetAttribute("Cranking", false)
+			vehicle:SetAttribute("Lugging", false)
 			input = { throttle = 0, steer = 0, clutch = false }
 			lastInputAt = 0
 			vehicle:SetAttribute("Gear", gear)
@@ -1000,7 +1011,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		local occupant = seat.Occupant
 		local deltaTime = math.clamp(dt, 1 / 240, 1 / 20)
 		headlight.Enabled = occupant ~= nil and drivetrain.isRunning()
-		if not occupant or os.clock() - lastInputAt > 0.35 then
+		if not occupant or os.clock() - lastInputAt > 0.5 then
 			input.throttle = 0
 			input.steer = 0
 			input.clutch = false
@@ -1054,6 +1065,18 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 				vehicle:SetAttribute("Gear", gear)
 			end
 		end
+		if crankingUntil > 0 and os.clock() >= crankingUntil then
+			crankingUntil = 0
+			vehicle:SetAttribute("Cranking", false)
+			if not occupant then
+				-- The rider left while the starter was turning.
+			elseif gear ~= 0 and not centrifugal and not automatic and not input.clutch then
+				notify("Not started: you were in gear without the clutch. Pull the clutch (Shift) or select neutral.")
+			elseif drivetrain.start() then
+				lastRunning = true
+				vehicle:SetAttribute("Stalled", false)
+			end
+		end
 		local reversing = input.throttle < 0 and speed <= 0.5
 		throttleOpen = approach(throttleOpen, if braking then 0 else math.max(input.throttle, 0), throttleResponse * deltaTime)
 		local clutchPulled = input.clutch or reversing or os.clock() < shiftUntil
@@ -1070,6 +1093,15 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			deltaTime = deltaTime,
 		})
 
+		lastTemperature = result.temperature
+		-- Lugging: the revs sag towards stalling with the clutch biting. The bike shudders.
+		local lugging = occupant ~= nil and result.running and not centrifugal and result.engagement > 0.25
+			and result.rpm < drivetrain.idle * 0.8
+		vehicle:SetAttribute("Lugging", lugging)
+		if lugging and os.clock() - luggingAt > 0.09 then
+			luggingAt = os.clock()
+			diveVelocity += (if math.random() < 0.5 then -0.5 else 0.5)
+		end
 		-- Tell the rider when the engine dies or catches again.
 		if occupant then
 			if lastRunning and not result.running then
@@ -1083,6 +1115,11 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 					notify("Stalled! Hold the clutch (Shift) and press F, or roll and let the clutch out to bump-start.")
 				end
 				vehicle:SetAttribute("Stalled", true)
+				vehicle:SetAttribute("Lugging", false)
+				-- A stall at speed with the clutch out: the engine drags the rear wheel and the bike lurches.
+				if result.engagement > 0.5 and speed > 3 then
+					diveVelocity -= math.clamp(speed / 30, 0.1, 1) * 1.4
+				end
 			elseif not lastRunning and result.running then
 				vehicle:SetAttribute("Stalled", false)
 				notify("Bump-started!")
@@ -1121,7 +1158,8 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			speed = 0
 		end
 
-		steerPosition = approach(steerPosition, input.steer, steerResponse * deltaTime)
+		local steerRate = if input.steer == 0 or input.steer * steerPosition < 0 then steerReturn else steerResponse
+		steerPosition = approach(steerPosition, input.steer, steerRate * deltaTime)
 		local rolling = math.clamp(speed / 8, -1, 1)
 		local grip = 1 + 0.06 * (tuning.tyres or 0)
 		local yawRate = maxYawRate * grip * (1 - 0.55 * math.clamp(math.abs(speed) / 50, 0, 1) / grip)
@@ -1129,7 +1167,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		targetYaw -= steerPosition * rolling * yawRate * deltaTime
 		-- Lean into corners, more the faster the bike goes.
 		local targetRoll = if spec.sidecar then 0 else steerPosition * math.clamp(speed / 40, -1, 1) * math.rad(22)
-		roll += (targetRoll - roll) * math.min(deltaTime * 6, 1)
+		roll += (targetRoll - roll) * math.min(deltaTime * 9, 1)
 		-- Weight transfer: the nose dives under braking and lifts under power.
 		local longitudinal = if occupant then math.clamp((speed - lastSpeed) / deltaTime, -35, 25) else 0
 		lastSpeed = speed
