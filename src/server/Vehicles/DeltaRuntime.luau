@@ -22,10 +22,10 @@ local metersPerStud = 0.28
 local reverseSpeedLimit = 5
 local throttleResponse = 5 -- how fast the twist grip opens, in full turns per second
 local maxSteerDegrees = 28
-local steerResponse = 11 -- how fast the handlebars move towards the rider's input, in full locks per second
-local steerReturn = 14 -- and how fast they come back to centre when the rider lets go or reverses
+local steerResponse = 9 -- how fast the handlebars move towards the rider's input, in full locks per second
+local steerReturn = 12 -- and how fast they come back to centre when the rider lets go or reverses
 local steerSpeedFade = 0.55 -- how much of the lock is lost by the time the bike is at full speed (fast bikes twitch otherwise)
-local yawSmoothing = 16 -- how quickly the turn rate follows the handlebars; removes the stepped feel of a held key
+local yawSmoothing = 12 -- how quickly the turn rate follows the handlebars; removes the stepped feel of a held key
 -- Wheelies: hold X with the throttle open, clutch out, in gear. The balance point is about 40 degrees.
 local wheelieMaxAngle = 1.15 -- past this the bike loops out
 local wheelieGravity = 6.2 -- pulls the front back down, per radian
@@ -905,6 +905,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 	local wheelieEase = math.clamp((spec.powerHp / spec.massKg) / 0.15, 0.3, 1.25)
 	local wheelAngle = 0
 	local roll = 0
+	local rollVelocity = 0
 	local automatic = false
 	local lastShiftAt = 0
 	local headlight = vehicle:FindFirstChild("Headlight", true) :: SpotLight
@@ -1017,6 +1018,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			input = { throttle = 0, steer = 0, clutch = false, wheelie = false }
 			wheelie, wheelieVelocity, wheelieTime = 0, 0, 0
 			yawRateNow = 0
+			rollVelocity = 0
 			lastInputAt = 0
 			vehicle:SetAttribute("Gear", gear)
 		end
@@ -1178,7 +1180,8 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		local lock = 1 - steerSpeedFade * math.clamp(math.abs(speed) / 70, 0, 1)
 		local wantedSteer = input.steer * lock
 		local steerRate = if input.steer == 0 or wantedSteer * steerPosition < 0 then steerReturn else steerResponse
-		steerPosition = approach(steerPosition, wantedSteer, steerRate * deltaTime)
+		-- Exponential approach: moves quickly at first, then settles with no hard stop at full lock.
+		steerPosition += (wantedSteer - steerPosition) * (1 - math.exp(-steerRate * deltaTime))
 		local rolling = math.clamp(speed / 8, -1, 1)
 		local grip = 1 + 0.06 * (tuning.tyres or 0)
 		local yawRate = maxYawRate * grip * (1 - 0.55 * math.clamp(math.abs(speed) / 50, 0, 1) / grip)
@@ -1201,7 +1204,11 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		targetYaw -= turnRate * deltaTime
 		-- Lean angle that balances the cornering force: tan(lean) = lateral acceleration / g.
 		local targetRoll = if spec.sidecar then 0 else math.clamp(math.atan(metersPerSecond * turnRate / 9.81), -math.rad(40), math.rad(40))
-		roll += (targetRoll - roll) * math.min(deltaTime * 9, 1)
+		-- A critically damped spring: the lean eases in and out as one smooth curve, with no overshoot,
+		-- instead of switching on and off with the keys.
+		local leanFrequency = 7
+		rollVelocity += (leanFrequency * leanFrequency * (targetRoll - roll) - 2 * leanFrequency * rollVelocity) * deltaTime
+		roll += rollVelocity * deltaTime
 		-- Weight transfer: the nose dives under braking and lifts under power.
 		local longitudinal = if occupant then math.clamp((speed - lastSpeed) / deltaTime, -35, 25) else 0
 		lastSpeed = speed

@@ -129,7 +129,7 @@ function SettlementEnvironment.buildVillageLandmarks(parent: Instance)
 	createPart(stopModel, "TrashBin", Vector3.new(1.4, 2.2, 1.4), stopCFrame * CFrame.new(-8.5, 1.1, -2.5), Color3.fromRGB(120, 120, 115), Enum.Material.Concrete, true, Enum.PartType.Cylinder)
 
 	-- 2. Traditional Wooden Lithuanian Village Entrance Signpost ("PAMISKE" stogastulpis)
-	local signPos = Vector3.new(-2185, 0, 812) -- beside the street, not on it
+	local signPos = Vector3.new(-2250, 0, 800) -- beside the street, clear of the spawn yard and the shop
 	local signGroundY = raycastTerrain(signPos.X, signPos.Z) or 128.5
 	local entranceModel = Instance.new("Model")
 	entranceModel.Name = "VillageSign_Pamiske"

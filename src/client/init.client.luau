@@ -166,9 +166,8 @@ RunService.RenderStepped:Connect(function(deltaTime)
 		local seatSpeed = math.abs(currentSeat.AssemblyLinearVelocity:Dot(currentSeat.CFrame.LookVector))
 		local lock = 1 - 0.55 * math.clamp(seatSpeed / 70, 0, 1)
 		local wanted = steer * lock
-		local rate = if steer == 0 or wanted * visualSteer < 0 then 14 else 11
-		local step = rate * deltaTime
-		visualSteer = if visualSteer < wanted then math.min(visualSteer + step, wanted) else math.max(visualSteer - step, wanted)
+		local rate = if steer == 0 or wanted * visualSteer < 0 then 12 else 9
+		visualSteer += (wanted - visualSteer) * (1 - math.exp(-rate * deltaTime))
 		joint.C0 = steeringBase * CFrame.Angles(0, -math.rad(visualSteer * MAX_STEER_DEGREES), 0)
 	end
 	-- Send the moment a control changes (no waiting for the next tick, which felt like steering lag),

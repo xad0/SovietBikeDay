@@ -7,6 +7,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local RoadNetworkData = require(Shared:WaitForChild("World"):WaitForChild("RoadNetworkData"))
+local RoadClearance = require(Shared:WaitForChild("World"):WaitForChild("RoadClearance"))
 local SpawnHouse = require(script.Parent.SpawnHouse)
 
 local PlayerSpawnManager = {}
@@ -22,6 +23,52 @@ local vehicleSpawnCFrame = CFrame.identity
 local isStarted = false
 local loadingPlayers: { [Player]: boolean } = {}
 
+-- The spawn sits at a junction (R2 meets R11), so one side of the street has another road running
+-- off it. Try both sides and keep the one where the pad, the house yard and the shop are furthest
+-- from any road.
+local chosenSide: number? = nil
+local function roadsideDirection(): Vector3
+	local road = RoadNetworkData.getRoad(ROAD_ID)
+	assert(road and road.points[ROAD_POINT_INDEX + 1], "Village spawn road data is missing")
+	local point = road.points[ROAD_POINT_INDEX]
+	local nextPoint = road.points[ROAD_POINT_INDEX + 1]
+	local tangent = Vector3.new(nextPoint.X - point.X, 0, nextPoint.Z - point.Z).Unit
+	local base = Vector3.new(-tangent.Z, 0, tangent.X)
+	if not chosenSide then
+		local origin = Vector3.new(point.X, 0, point.Z)
+		local bestSide, bestScore = 1, -math.huge
+		for _, side in ipairs({ 1, -1 }) do
+			local across = base * side
+			local position = origin + across * SPAWN_OFFSET_STUDS
+			local centre = position + across * (10 + 8 + DEPTH_HALF)
+			local samples = { position, position + across * 10 }
+			-- Yard (24 either side, 31 in front of the house, 15 behind it).
+			for _, dx in ipairs({ -26, 0, 26 }) do
+				for _, dz in ipairs({ -33, 0, 17 }) do
+					table.insert(samples, centre + tangent * dx + across * dz)
+				end
+			end
+			-- Parts shop, west of the yard.
+			local shop = position - tangent * 46 + across * 14
+			for _, dx in ipairs({ -9, 0, 9 }) do
+				for _, dz in ipairs({ -6, 0, 6 }) do
+					table.insert(samples, shop + tangent * dx + across * dz)
+				end
+			end
+			local score = math.huge
+			for _, sample in ipairs(samples) do
+				score = math.min(score, (RoadClearance.nearest(sample.X, sample.Z, 120)))
+			end
+			if score > bestScore then
+				bestSide, bestScore = side, score
+			end
+		end
+		chosenSide = bestSide
+		print(string.format("[PlayerSpawnManager] Spawn yard on side %d, %.1f studs clear of the nearest road.", bestSide, bestScore))
+	end
+	return base * (chosenSide :: number)
+end
+
 -- Obtains the target spawn position along Road R2 point 4
 local function getVillageSpawn(): (Vector3, Vector3)
 	local road = RoadNetworkData.getRoad(ROAD_ID)
@@ -29,8 +76,7 @@ local function getVillageSpawn(): (Vector3, Vector3)
 	local point = road.points[ROAD_POINT_INDEX]
 	local nextPoint = road.points[ROAD_POINT_INDEX + 1]
 	local tangent = Vector3.new(nextPoint.X - point.X, 0, nextPoint.Z - point.Z).Unit
-	local roadside = Vector3.new(-tangent.Z, 0, tangent.X)
-	local position = Vector3.new(point.X, 0, point.Z) + roadside * SPAWN_OFFSET_STUDS
+	local position = Vector3.new(point.X, 0, point.Z) + roadsideDirection() * SPAWN_OFFSET_STUDS
 	return position, tangent
 end
 
@@ -178,7 +224,7 @@ function PlayerSpawnManager.start(): CFrame
 	local point = road.points[ROAD_POINT_INDEX]
 	local nextPoint = road.points[ROAD_POINT_INDEX + 1]
 	local tangent = Vector3.new(nextPoint.X - point.X, 0, nextPoint.Z - point.Z).Unit
-	local roadside = Vector3.new(-tangent.Z, 0, tangent.X)
+	local roadside = roadsideDirection()
 	local parkedPosition = position + roadside * 10
 	local vehicleGroundY = findGroundY(parkedPosition)
 	if not vehicleGroundY then
