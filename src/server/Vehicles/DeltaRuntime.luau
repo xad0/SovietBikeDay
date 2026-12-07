@@ -940,6 +940,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 	local input = { throttle = 0, steer = 0, clutch = false, wheelie = false }
 	local gear = 0
 	local lastCommand: { [Player]: number } = {}
+	local lastSwitch: { [Player]: number } = {}
 	local lastInputAt = 0
 	-- Crash and stop detection: what the script pushed last frame against what physics gave back.
 	local commandedSpeed = 0
@@ -960,12 +961,21 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 
 	connections[#connections + 1] = Players.PlayerRemoving:Connect(function(player)
 		lastCommand[player] = nil
+		lastSwitch[player] = nil
 	end)
 
 	;(connections :: any)[#connections + 1] = controlRemote.OnServerEvent:Connect(function(player, action, value)
 		local character = player.Character
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 		if not humanoid or seat.Occupant ~= humanoid then return end
+		-- Switches are debounced so a held or spammed key cannot flood the notices.
+		if action == "ignition" or action == "fuel" or action == "choke" then
+			local now = os.clock()
+			if now - (lastSwitch[player] or 0) < 0.2 then
+				return
+			end
+			lastSwitch[player] = now
+		end
 		if action == "ignition" then
 			local on = vehicle:GetAttribute("Ignition") ~= true
 			vehicle:SetAttribute("Ignition", on)

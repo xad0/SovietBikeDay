@@ -162,7 +162,6 @@ function SpawnHouse.build(parent: Instance, center: Vector3, toRoad: Vector3): b
 	window(right, 5.5, "right")
 	window(HX, DEPTH / 2, "back")
 	window(left, -2, "left")
-	window(left, 4.5, "left")
 
 	-- Door left open, with a stone step and a name board above it.
 	part(model, "Step", Vector3.new(DOOR + 2, 0.6, 2.4), at(HX, 0, -DEPTH / 2 - 1.5), stone, Enum.Material.Concrete)
