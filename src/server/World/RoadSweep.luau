@@ -83,6 +83,51 @@ local function sweepFolder(folder: Instance, counts: { [string]: number })
 	end
 end
 
+-- Trees are planted before the scenery and town buildings exist, so some stand inside them.
+-- Anything built after the forest wins; the tree goes.
+local TREE_MARGIN = 6
+local function clearTreesFromBuildings(): number
+	local vegetation = Workspace:FindFirstChild("PamiskeVegetation")
+	if not vegetation then
+		return 0
+	end
+	local boxes: { { cframe: CFrame, half: Vector3 } } = {}
+	for _, name in ipairs({ "PamiskeSettlementBuildings", "PamiskeScenery" }) do
+		local folder = Workspace:FindFirstChild(name)
+		if folder then
+			for _, child in ipairs(folder:GetChildren()) do
+				if child:IsA("Model") then
+					local ok, cf, size = pcall(function()
+						local boxCFrame, boxSize = child:GetBoundingBox()
+						return boxCFrame, boxSize
+					end)
+					if ok and math.max(size.X, size.Z) >= 6 then
+						table.insert(boxes, { cframe = cf, half = size / 2 + Vector3.new(TREE_MARGIN, 0, TREE_MARGIN) })
+					end
+				end
+			end
+		end
+	end
+	local removed = 0
+	for index, tree in ipairs(vegetation:GetChildren()) do
+		if tree:IsA("Model") then
+			local position = tree:GetPivot().Position
+			for _, box in ipairs(boxes) do
+				local local3 = box.cframe:PointToObjectSpace(position)
+				if math.abs(local3.X) <= box.half.X and math.abs(local3.Z) <= box.half.Z then
+					tree:Destroy()
+					removed += 1
+					break
+				end
+			end
+		end
+		if index % 200 == 0 then
+			task.wait()
+		end
+	end
+	return removed
+end
+
 function RoadSweep.run()
 	local counts: { [string]: number } = {}
 	for _, name in ipairs(FOLDERS) do
@@ -92,7 +137,8 @@ function RoadSweep.run()
 			task.wait()
 		end
 	end
-	print(`[RoadSweep] moved {counts.moved or 0}, removed {counts.removed or 0}, could not clear {counts.stuck or 0}`)
+	counts.trees = clearTreesFromBuildings()
+	print(`[RoadSweep] moved {counts.moved or 0}, removed {counts.removed or 0}, trees cleared {counts.trees or 0}, could not clear {counts.stuck or 0}`)
 end
 
 return table.freeze(RoadSweep)

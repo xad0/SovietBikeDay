@@ -60,6 +60,7 @@ local CENTRIFUGAL_CLOSED_RPM = 2800
 local AMBIENT = 20
 local HEAT_IDLE = 75 -- rise above ambient at idle with no airflow
 local HEAT_LOAD = 220 -- extra rise at full throttle and revs with no airflow
+local AIRFLOW_BASE = 1.4 -- cooling at a standstill (fan-less, but the fins still shed heat)
 local AIRFLOW_PER_MPS = 0.07 -- cooling gained per m/s of speed
 local HEAT_CAPACITY = 40 -- thermal mass: time constant in seconds at airflow 1
 
@@ -263,7 +264,7 @@ function Drivetrain.new(machine: Machine, tuning: Tuning?)
 			-- sun does not. Steady state: ambient + heat / airflow.
 			local load = if state.running then input.throttle * state.rpm / redline else 0
 			local heatMade = if state.running then (HEAT_IDLE + HEAT_LOAD * load) * heatScale else 0
-			local airflow = (1 + AIRFLOW_PER_MPS * math.abs(speed)) * finFactor
+			local airflow = (AIRFLOW_BASE + AIRFLOW_PER_MPS * math.abs(speed)) * finFactor
 			temperature += (heatMade - airflow * (temperature - AMBIENT)) * h / HEAT_CAPACITY
 			if state.running and temperature > SEIZE_TEMPERATURE then
 				-- Cooked: the piston seizes and the engine dies until it has cooled down.

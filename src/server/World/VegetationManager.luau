@@ -6,6 +6,7 @@ local ServerStorage = game:GetService("ServerStorage")
 local Workspace = game:GetService("Workspace")
 
 local RoadNetworkData = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("World"):WaitForChild("RoadNetworkData"))
+local SettlementLayout = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Environment"):WaitForChild("SettlementLayout"))
 
 local VegetationManager = {}
 
@@ -13,6 +14,7 @@ local FOLDER_NAME = "PamiskeVegetation"
 local TREE_ASSETS = { "Pine_Tall", "Pine_Young", "Birch_Mature", "Alder_Willow", "Broadleaf_Mixed" }
 local TREE_COUNT = 180
 local ROAD_CLEARANCE = 42
+local PLOT_CLEARANCE = 95 -- no trees growing through houses, barns and their yards
 local MIN_TREE_SPACING = 18
 local RAY_ORIGIN_Y = 512
 local RAY_LENGTH = 1024
@@ -151,6 +153,15 @@ function VegetationManager.start(): Folder?
 		end
 		local candidate = Vector3.new(x, 0, z)
 		local clear = isClearOfRoads(candidate, roads)
+		if clear then
+			for _, plot in ipairs(SettlementLayout.getAllPlots()) do
+				local dx, dz = candidate.X - plot.position.X, candidate.Z - plot.position.Z
+				if dx * dx + dz * dz < PLOT_CLEARANCE * PLOT_CLEARANCE then
+					clear = false
+					break
+				end
+			end
+		end
 		if clear then
 			for _, prior in ipairs(placedPositions) do
 				if (candidate - prior).Magnitude < MIN_TREE_SPACING then

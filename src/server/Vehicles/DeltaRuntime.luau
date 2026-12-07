@@ -1312,14 +1312,17 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		if result.running and occupant then
 			local revs = result.rpm / drivetrain.redline
 			local wear = 0
-			if result.engineBraking then
-				wear += 0.8 * revs * revs
+			-- Normal riding costs nothing: lifting off the throttle is not abuse. Only engine braking
+			-- at high revs (a hard downshift), sitting on the limiter, or real overheating wears the engine.
+			if result.engineBraking and revs > 0.72 then
+				local harsh = (revs - 0.72) / 0.28
+				wear += 0.5 * harsh * harsh
 			end
-			if revs > 0.98 and throttleOpen > 0.8 then
-				wear += 1
-			end
-			if result.temperature > 165 then
+			if revs > 1.0 and throttleOpen > 0.8 then
 				wear += 0.6
+			end
+			if result.temperature > 170 then
+				wear += 0.5 * math.clamp((result.temperature - 170) / 30, 0, 1)
 			end
 			if wear > 0 then
 				health = math.max(0, health - wear * deltaTime)
