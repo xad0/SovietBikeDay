@@ -87,7 +87,7 @@ function SettlementEnvironment.buildVillageLandmarks(parent: Instance)
 	local folder = getOrCreateFolder("VillageLandmarks", parent)
 
 	-- 1. Authentic Concrete Bus Stop ("Pamiškės stotelė") near village entrance (R2 WP4 roadside)
-	local stopPos = Vector3.new(-2125, 0, 874)
+	local stopPos = Vector3.new(-2080, 0, 832) -- clear of the R2 and R11 road beds
 	local groundY = raycastTerrain(stopPos.X, stopPos.Z) or 128.5
 	local stopCFrame = CFrame.new(stopPos.X, groundY, stopPos.Z) * CFrame.Angles(0, math.rad(-15), 0)
 
@@ -129,7 +129,7 @@ function SettlementEnvironment.buildVillageLandmarks(parent: Instance)
 	createPart(stopModel, "TrashBin", Vector3.new(1.4, 2.2, 1.4), stopCFrame * CFrame.new(-8.5, 1.1, -2.5), Color3.fromRGB(120, 120, 115), Enum.Material.Concrete, true, Enum.PartType.Cylinder)
 
 	-- 2. Traditional Wooden Lithuanian Village Entrance Signpost ("PAMISKE" stogastulpis)
-	local signPos = Vector3.new(-2170, 0, 842)
+	local signPos = Vector3.new(-2185, 0, 812) -- beside the street, not on it
 	local signGroundY = raycastTerrain(signPos.X, signPos.Z) or 128.5
 	local entranceModel = Instance.new("Model")
 	entranceModel.Name = "VillageSign_Pamiske"

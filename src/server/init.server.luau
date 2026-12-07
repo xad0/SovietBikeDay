@@ -246,6 +246,7 @@ WorldBootstrap.start()
 
 require(script.Access).start()
 require(script.Progression).start()
+require(script.AdminMenu).start()
 
 local DeltaRuntime = require(script.Vehicles.DeltaRuntime)
 DeltaRuntime.start()

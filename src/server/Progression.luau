@@ -144,6 +144,44 @@ function Progression.award(player: Player, rubles: number): boolean
 	return true
 end
 
+-- Owner/approved-player money menu. Only AdminMenu calls these, and each re-checks the permission.
+local MAX_BALANCE = 999999999
+local infinite: { [Player]: boolean } = {}
+
+local function topUp(player: Player)
+	local profile = profiles[player]
+	if profile and infinite[player] and profile.rubles < MAX_BALANCE then
+		profile.rubles = MAX_BALANCE
+		profile.dirty = true
+		player:SetAttribute("Rubles", profile.rubles)
+	end
+end
+
+function Progression.adminGrant(player: Player, amount: number): boolean
+	local profile = profiles[player]
+	if not Access.isAdmin(player) or not profile or amount ~= amount then
+		return false
+	end
+	-- Granted money is a balance only: it does not count towards the rank.
+	profile.rubles = math.min(MAX_BALANCE, profile.rubles + math.floor(math.clamp(amount, 0, MAX_BALANCE)))
+	profile.dirty = true
+	player:SetAttribute("Rubles", profile.rubles)
+	return true
+end
+
+function Progression.setInfinite(player: Player, on: boolean): boolean
+	if not Access.isAdmin(player) or not profiles[player] then
+		return false
+	end
+	infinite[player] = if on then true else nil
+	topUp(player)
+	return true
+end
+
+function Progression.isInfinite(player: Player): boolean
+	return infinite[player] == true
+end
+
 -- Starter machine, anything bought, or anything at all for the owner and approved players.
 function Progression.canUse(player: Player, vehicleId: string): boolean
 	if Access.isAdmin(player) or vehicleId == Unlocks.starterId then
@@ -256,6 +294,12 @@ function Progression.start()
 		warn("[Progression] Saving is unavailable; publish the place and enable API access to keep progress.")
 	end
 	Players.PlayerAdded:Connect(load)
+	-- Keeps an "infinite rubles" balance full after every purchase.
+	Players.PlayerAdded:Connect(function(player)
+		player:GetAttributeChangedSignal("Rubles"):Connect(function()
+			topUp(player)
+		end)
+	end)
 	for _, player in ipairs(Players:GetPlayers()) do
 		task.spawn(load, player)
 	end
@@ -263,6 +307,7 @@ function Progression.start()
 		save(player)
 		profiles[player] = nil
 		distance[player] = nil
+		infinite[player] = nil
 	end)
 	task.spawn(function()
 		while true do

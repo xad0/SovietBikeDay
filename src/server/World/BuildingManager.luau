@@ -134,6 +134,30 @@ local function placeOnGround(model: Model, plotCFrame: CFrame, groundY: number)
 	model:PivotTo(CFrame.new(0, lift, 0) * model:GetPivot())
 end
 
+-- A concrete plinth from the lowest ground under the building up to its floor, so a building on a
+-- slope sits on the hill instead of floating over one side or sinking into the other.
+local PLINTH_COLOR = Color3.fromRGB(122, 120, 112)
+local function addFoundation(model: Model, floorY: number, lowestY: number)
+	local depth = floorY - lowestY
+	if depth < 0.5 or depth > 14 then
+		return
+	end
+	local boundsCFrame, boundsSize = model:GetBoundingBox()
+	local height = depth + 1.5
+	local plinth = Instance.new("Part")
+	plinth.Name = "Foundation"
+	plinth.Anchored = true
+	plinth.CanCollide = true
+	plinth.CanTouch = false
+	plinth.Material = Enum.Material.Concrete
+	plinth.Color = PLINTH_COLOR
+	plinth.TopSurface = Enum.SurfaceType.Smooth
+	plinth.BottomSurface = Enum.SurfaceType.Smooth
+	plinth.Size = Vector3.new(boundsSize.X * 0.96, height, boundsSize.Z * 0.96)
+	plinth.CFrame = CFrame.new(boundsCFrame.Position.X, floorY - height / 2, boundsCFrame.Position.Z) * boundsCFrame.Rotation
+	plinth.Parent = model
+end
+
 function BuildingManager.clearBuildings()
 	for _, name in ipairs({ OUTPUT_FOLDER_NAME, PREVIEW_FOLDER_NAME }) do
 		local folder = Workspace:FindFirstChild(name)
@@ -253,6 +277,7 @@ function BuildingManager.spawnAllBuildings(options: { raycastTerrain: boolean?, 
 		end
 
 		local groundY = plot.position.Y
+		local lowestY = groundY
 		if shouldRaycast then
 			local plotFrame = CFrame.new(plot.position.X, 0, plot.position.Z)
 				* CFrame.Angles(0, math.rad(plot.rotationYDeg), 0)
@@ -265,6 +290,10 @@ function BuildingManager.spawnAllBuildings(options: { raycastTerrain: boolean?, 
 				Vector3.new(-halfX, 0, halfZ),
 				Vector3.new(halfX, 0, -halfZ),
 				Vector3.new(halfX, 0, halfZ),
+				Vector3.new(-halfX, 0, 0),
+				Vector3.new(halfX, 0, 0),
+				Vector3.new(0, 0, -halfZ),
+				Vector3.new(0, 0, halfZ),
 			}) do
 				local samplePosition = plotFrame:PointToWorldSpace(offset)
 				local result = raycastGround(samplePosition)
@@ -275,14 +304,16 @@ function BuildingManager.spawnAllBuildings(options: { raycastTerrain: boolean?, 
 
 			if #terrainHeights > 0 then
 				table.sort(terrainHeights)
-				-- Use median sampled elevation for smooth, balanced footing
-				groundY = terrainHeights[math.ceil(#terrainHeights / 2)]
+				-- The floor sits at the high side so nothing clips into the hill; a plinth fills the low side.
+				lowestY = terrainHeights[1]
+				groundY = terrainHeights[#terrainHeights]
 			end
 		end
 
 		local plotCFrame = CFrame.new(plot.position.X, groundY, plot.position.Z)
 			* CFrame.Angles(0, math.rad(plot.rotationYDeg), 0)
 		placeOnGround(model, plotCFrame, groundY)
+		addFoundation(model, groundY, lowestY)
 		model.Parent = output
 		spawned += 1
 

@@ -129,6 +129,13 @@ function WorldBootstrap.start(): CFrame
 		if not ok then
 			warn("[WorldBootstrap] Countryside scenery failed: " .. tostring(failure))
 		end
+		-- Whatever ended up on a road gets moved off it.
+		local swept, sweepFailure = pcall(function()
+			require(script.Parent.RoadSweep).run()
+		end)
+		if not swept then
+			warn("[WorldBootstrap] Road sweep failed: " .. tostring(sweepFailure))
+		end
 	end)
 
 	vehicleSpawnCFrame = PlayerSpawnManager.start()

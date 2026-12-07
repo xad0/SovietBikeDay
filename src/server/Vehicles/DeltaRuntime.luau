@@ -22,8 +22,15 @@ local metersPerStud = 0.28
 local reverseSpeedLimit = 5
 local throttleResponse = 5 -- how fast the twist grip opens, in full turns per second
 local maxSteerDegrees = 28
-local steerResponse = 7 -- how fast the handlebars move towards the rider's input, in full locks per second
-local steerReturn = 11 -- and how fast they come back to centre when the rider lets go or reverses
+local steerResponse = 11 -- how fast the handlebars move towards the rider's input, in full locks per second
+local steerReturn = 14 -- and how fast they come back to centre when the rider lets go or reverses
+local steerSpeedFade = 0.55 -- how much of the lock is lost by the time the bike is at full speed (fast bikes twitch otherwise)
+local yawSmoothing = 16 -- how quickly the turn rate follows the handlebars; removes the stepped feel of a held key
+-- Wheelies: hold X with the throttle open, clutch out, in gear. The balance point is about 40 degrees.
+local wheelieMaxAngle = 1.15 -- past this the bike loops out
+local wheelieGravity = 6.2 -- pulls the front back down, per radian
+local wheelieDamping = 2.4
+local wheelieLift = 5.6 -- angular acceleration at full throttle in first gear on a strong bike
 local maxYawRate = 1.7 -- radians per second at low speed
 
 local kilometersPerHourPerStudPerSecond = 0.28 * 3.6
@@ -891,6 +898,11 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 	local rearTravel, rearTravelVelocity = 0, 0
 	local sideTravel, sideTravelVelocity = 0, 0
 	local lastSpeed = 0
+	local yawRateNow = 0
+	local wheelie, wheelieVelocity = 0, 0
+	local wheelieTime = 0
+	-- Strong, light bikes lift easily; a 50cc moped can only pop its front wheel a little.
+	local wheelieEase = math.clamp((spec.powerHp / spec.massKg) / 0.15, 0.3, 1.25)
 	local wheelAngle = 0
 	local roll = 0
 	local automatic = false
@@ -918,7 +930,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		end
 		vehicle:SetAttribute("Redline", drivetrain.redline)
 	end)
-	local input = { throttle = 0, steer = 0, clutch = false }
+	local input = { throttle = 0, steer = 0, clutch = false, wheelie = false }
 	local gear = 0
 	local lastCommand: { [Player]: number } = {}
 	local lastInputAt = 0
@@ -966,6 +978,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			input.throttle = readAxis(value.throttle)
 			input.steer = readAxis(value.steer)
 			input.clutch = value.clutch == true
+			input.wheelie = value.wheelie == true
 			lastInputAt = now
 		elseif action == "shift" and typeof(value) == "table" then
 			local direction = tonumber(value.direction)
@@ -1001,7 +1014,9 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			crankingUntil = 0
 			vehicle:SetAttribute("Cranking", false)
 			vehicle:SetAttribute("Lugging", false)
-			input = { throttle = 0, steer = 0, clutch = false }
+			input = { throttle = 0, steer = 0, clutch = false, wheelie = false }
+			wheelie, wheelieVelocity, wheelieTime = 0, 0, 0
+			yawRateNow = 0
 			lastInputAt = 0
 			vehicle:SetAttribute("Gear", gear)
 		end
@@ -1015,6 +1030,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			input.throttle = 0
 			input.steer = 0
 			input.clutch = false
+			input.wheelie = false
 		end
 
 		-- Ground under both axles gives the slope to lean the bike along.
@@ -1131,7 +1147,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		local airborne = false
 		if occupant then
 			if frontHeight and rearHeight then
-				airborne = root.Position.Y - (frontHeight + rearHeight) / 2 > spec.scale + 2.5
+				airborne = root.Position.Y - (frontHeight + rearHeight) / 2 - math.sin(wheelie) * wheelBaseStuds / 2 > spec.scale + 2.5
 			else
 				airborne = true
 			end
@@ -1158,8 +1174,11 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			speed = 0
 		end
 
-		local steerRate = if input.steer == 0 or input.steer * steerPosition < 0 then steerReturn else steerResponse
-		steerPosition = approach(steerPosition, input.steer, steerRate * deltaTime)
+		-- The lock shrinks with speed: a little movement of the bars at 90 km/h is a lot of turn.
+		local lock = 1 - steerSpeedFade * math.clamp(math.abs(speed) / 70, 0, 1)
+		local wantedSteer = input.steer * lock
+		local steerRate = if input.steer == 0 or wantedSteer * steerPosition < 0 then steerReturn else steerResponse
+		steerPosition = approach(steerPosition, wantedSteer, steerRate * deltaTime)
 		local rolling = math.clamp(speed / 8, -1, 1)
 		local grip = 1 + 0.06 * (tuning.tyres or 0)
 		local yawRate = maxYawRate * grip * (1 - 0.55 * math.clamp(math.abs(speed) / 50, 0, 1) / grip)
@@ -1175,6 +1194,9 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		if metersPerSecond * math.abs(turnRate) > lateralLimit then
 			turnRate = math.sign(turnRate) * lateralLimit / metersPerSecond
 		end
+		-- Ease the turn rate towards the target so the bike never snaps into a corner.
+		yawRateNow += (turnRate - yawRateNow) * math.min(deltaTime * yawSmoothing, 1)
+		turnRate = yawRateNow
 		-- The bike faces +Z, so a right turn is a negative rotation about +Y.
 		targetYaw -= turnRate * deltaTime
 		-- Lean angle that balances the cornering force: tan(lean) = lateral acceleration / g.
@@ -1187,13 +1209,53 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			dive, diveVelocity, math.clamp(-longitudinal * setup.divePerAcceleration, -0.05, 0.085), 0,
 			setup.frequency, setup.damping, deltaTime
 		)
-		balance.CFrame = CFrame.fromOrientation(pitch + dive, targetYaw, roll)
+		-- Wheelie: engine torque at the rear wheel lifts the nose; gravity and the rear brake bring it down.
+		local canWheelie = occupant ~= nil and not spec.sidecar and result.running and (gear >= 1 or centrifugal)
+			and not clutchPulled and result.engagement > 0.8 and speed > 2 and not braking and not airborne
+		local lifting = canWheelie and input.wheelie and throttleOpen > 0.25
+		local lift = 0
+		if lifting then
+			lift = throttleOpen * wheelieLift * wheelieEase * (1.35 - 0.2 * math.min(gear, 4))
+		end
+		local brakeDrag = if input.throttle < 0 then 5 else 0
+		if wheelie < 0.02 and not lifting then
+			wheelie, wheelieVelocity = 0, 0
+		else
+			local acceleration = lift - wheelieGravity * math.sin(wheelie) - wheelieDamping * wheelieVelocity - brakeDrag * math.min(wheelie, 1)
+			wheelieVelocity += acceleration * deltaTime
+			wheelie = math.max(0, wheelie + wheelieVelocity * deltaTime)
+			if wheelie == 0 then
+				wheelieVelocity = math.max(wheelieVelocity, 0)
+			end
+		end
+		if wheelie > 0.12 then
+			wheelieTime += deltaTime
+		elseif wheelieTime > 0 then
+			-- Down again: a long wheelie pays a bonus.
+			if occupant and wheelieTime >= 1.2 then
+				local rider = Players:GetPlayerFromCharacter(occupant.Parent)
+				local bonus = math.min(50, math.floor(wheelieTime * 6))
+				if rider and Progression.award(rider, bonus) then
+					notify(`Wheelie {string.format("%.1f", wheelieTime)}s: +{bonus} rubles`)
+				end
+			end
+			wheelieTime = 0
+		end
+		if wheelie > wheelieMaxAngle then
+			-- Looped out: the bike falls back hard, the engine dies and the nose slams down.
+			wheelie, wheelieVelocity, wheelieTime = 0.9, -2.5, 0
+			diveVelocity -= 1.2
+			drivetrain.stop()
+			notify("Looped out! Ease off the throttle to hold a wheelie. Press F to restart.")
+		end
+		vehicle:SetAttribute("Wheelie", wheelie > 0.1)
+		balance.CFrame = CFrame.fromOrientation(pitch + dive - wheelie, targetYaw, roll)
 
 		local newForward = Vector3.new(math.sin(targetYaw), 0, math.cos(targetYaw))
 		local vertical = velocity.Y
 		if frontHeight and rearHeight then
 			-- The body rides on springs above the average height of the two contact patches.
-			local rideHeight = (frontHeight + rearHeight) / 2 + spec.scale
+			local rideHeight = (frontHeight + rearHeight) / 2 + spec.scale + math.sin(wheelie) * wheelBaseStuds / 2
 			local gap = rideHeight - root.Position.Y
 			-- Far above the ground means a jump: leave that to gravity.
 			if gap > -1.2 then

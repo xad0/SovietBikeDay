@@ -21,7 +21,13 @@ local steer = 0
 local clutch = false
 local nextSend = 0
 local lastSentAt = 0
-local sentThrottle, sentSteer, sentClutch = 0, 0, false
+local sentThrottle, sentSteer, sentClutch, sentWheelie = 0, 0, false, false
+local wheelie = false
+-- The handlebars follow the keys at once on this screen, ahead of the server's copy arriving.
+local visualSteer = 0
+local steeringJoint: Motor6D? = nil
+local steeringBase = CFrame.identity
+local MAX_STEER_DEGREES = 28
 local heldActions: { [string]: boolean } = {}
 local seatChangedConnection: RBXScriptConnection? = nil
 
@@ -30,6 +36,15 @@ local function handleDriveAction(actionName: string, inputState: Enum.UserInputS
 		heldActions[actionName] = true
 	elseif inputState == Enum.UserInputState.End or inputState == Enum.UserInputState.Cancel then
 		heldActions[actionName] = false
+	end
+	return if currentSeat then Enum.ContextActionResult.Sink else Enum.ContextActionResult.Pass
+end
+
+local function handleWheelieAction(_actionName: string, inputState: Enum.UserInputState): Enum.ContextActionResult
+	if inputState == Enum.UserInputState.Begin then
+		wheelie = true
+	elseif inputState == Enum.UserInputState.End or inputState == Enum.UserInputState.Cancel then
+		wheelie = false
 	end
 	return if currentSeat then Enum.ContextActionResult.Sink else Enum.ContextActionResult.Pass
 end
@@ -49,6 +64,7 @@ local hud = Hud.create()
 local shop = require(Controllers:WaitForChild("ShopMenu")).start()
 require(Controllers:WaitForChild("GarageMenu")).start(shop.open)
 require(Controllers:WaitForChild("Wallet")).start()
+require(Controllers:WaitForChild("AdminMenu")).start()
 require(Controllers:WaitForChild("MiniMap")).start()
 
 local function handleAction(actionName: string, inputState: Enum.UserInputState): Enum.ContextActionResult
@@ -78,12 +94,13 @@ end
 local function unbindControls()
 	for _, actionName in ipairs({
 		"DeltaAuto", "DeltaEngine", "DeltaDismount", "DeltaShiftUp", "DeltaShiftDown",
-		"DeltaThrottle", "DeltaBrake", "DeltaSteerLeft", "DeltaSteerRight", "DeltaClutch",
+		"DeltaThrottle", "DeltaBrake", "DeltaSteerLeft", "DeltaSteerRight", "DeltaClutch", "DeltaWheelie",
 	}) do
 		ContextActionService:UnbindAction(actionName)
 	end
 	table.clear(heldActions)
 	clutch = false
+	wheelie = false
 end
 
 local function updateSeat()
@@ -94,6 +111,11 @@ local function updateSeat()
 	local seatedModel = currentSeat and currentSeat:FindFirstAncestorOfClass("Model")
 	hud.setVehicle(seatedModel)
 	unbindControls()
+	steeringJoint = if seatedModel then seatedModel:FindFirstChild("SteeringJoint", true) :: Motor6D? else nil
+	if steeringJoint then
+		steeringBase = (steeringJoint :: Motor6D).C0
+	end
+	visualSteer = 0
 	if currentSeat then
 		ContextActionService:BindAction("DeltaAuto", handleAction, false, Enum.KeyCode.G)
 		ContextActionService:BindAction("DeltaEngine", handleAction, false, Enum.KeyCode.F)
@@ -105,6 +127,7 @@ local function updateSeat()
 		ContextActionService:BindAction("DeltaSteerLeft", handleDriveAction, false, Enum.KeyCode.A)
 		ContextActionService:BindAction("DeltaSteerRight", handleDriveAction, false, Enum.KeyCode.D)
 		ContextActionService:BindAction("DeltaClutch", handleClutchAction, false, Enum.KeyCode.LeftShift)
+		ContextActionService:BindAction("DeltaWheelie", handleWheelieAction, false, Enum.KeyCode.X)
 	end
 end
 
@@ -130,25 +153,37 @@ player.CharacterRemoving:Connect(function()
 	unbindControls()
 end)
 
-RunService.RenderStepped:Connect(function()
+RunService.RenderStepped:Connect(function(deltaTime)
 	if not currentSeat then return end
 	hud.update()
 	throttle = (if heldActions.DeltaThrottle then 1 else 0)
 		- (if heldActions.DeltaBrake then 1 else 0)
 	steer = (if heldActions.DeltaSteerRight then 1 else 0)
 		- (if heldActions.DeltaSteerLeft then 1 else 0)
+	local joint = steeringJoint
+	if joint and joint.Parent then
+		-- Same speed fade as the server, so the prediction and the real handlebars agree.
+		local seatSpeed = math.abs(currentSeat.AssemblyLinearVelocity:Dot(currentSeat.CFrame.LookVector))
+		local lock = 1 - 0.55 * math.clamp(seatSpeed / 70, 0, 1)
+		local wanted = steer * lock
+		local rate = if steer == 0 or wanted * visualSteer < 0 then 14 else 11
+		local step = rate * deltaTime
+		visualSteer = if visualSteer < wanted then math.min(visualSteer + step, wanted) else math.max(visualSteer - step, wanted)
+		joint.C0 = steeringBase * CFrame.Angles(0, -math.rad(visualSteer * MAX_STEER_DEGREES), 0)
+	end
 	-- Send the moment a control changes (no waiting for the next tick, which felt like steering lag),
 	-- and repeat every 0.1 s so the server knows the keys are still held.
 	local now = os.clock()
-	if throttle ~= sentThrottle or steer ~= sentSteer or clutch ~= sentClutch or now >= nextSend then
+	if throttle ~= sentThrottle or steer ~= sentSteer or clutch ~= sentClutch or wheelie ~= sentWheelie or now >= nextSend then
 		if now - lastSentAt >= 1 / 45 then
 			lastSentAt = now
 			nextSend = now + 0.1
-			sentThrottle, sentSteer, sentClutch = throttle, steer, clutch
+			sentThrottle, sentSteer, sentClutch, sentWheelie = throttle, steer, clutch, wheelie
 			controlRemote:FireServer("input", {
 				throttle = throttle,
 				steer = steer,
 				clutch = clutch,
+				wheelie = wheelie,
 			})
 		end
 	end
