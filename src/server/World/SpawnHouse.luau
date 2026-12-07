@@ -298,6 +298,24 @@ function SpawnHouse.build(parent: Instance, center: Vector3, toRoad: Vector3): b
 	for _, z in ipairs({ -4.5, 3.5 }) do
 		part(model, "LiftColumn", Vector3.new(0.7, 6, 0.7), at(left + 1.4, 3, z), steel, Enum.Material.Metal, false)
 	end
+	-- The prompt on the lift raises your bike onto it (and lowers it again). Fitting parts needs the bike up here.
+	local liftAnchor = part(model, "LiftPromptAnchor", Vector3.new(1, 1, 1), at(left + 3.4, 3.2, -0.5), rgb(255, 255, 255), Enum.Material.SmoothPlastic, false)
+	liftAnchor.Transparency = 1
+	liftAnchor.CanQuery = false
+	local liftPrompt = Instance.new("ProximityPrompt")
+	liftPrompt.Name = "LiftPrompt"
+	liftPrompt.ActionText = "Lift bike up / down"
+	liftPrompt.ObjectText = "Bike lift"
+	liftPrompt.HoldDuration = 0.4
+	liftPrompt.KeyboardKeyCode = Enum.KeyCode.R
+	liftPrompt.MaxActivationDistance = 12
+	liftPrompt.RequiresLineOfSight = false
+	liftPrompt.Parent = liftAnchor
+	local liftTop = frame * Vector3.new(left + 3.4, 0, -0.5)
+	local liftFloor = frame * Vector3.new(GX + 1, 0, -1)
+	Workspace:SetAttribute("LiftPosition", Vector3.new(liftTop.X, floorY + 1.3, liftTop.Z))
+	Workspace:SetAttribute("LiftFloorPosition", Vector3.new(liftFloor.X, floorY + 0.2, liftFloor.Z))
+	Workspace:SetAttribute("HomeFacing", frame.LookVector)
 	-- Shelves with crates along the left wall, behind the lift
 	for _, height in ipairs({ 2.2, 4.8, 7.4 }) do
 		part(model, "GarageShelf", Vector3.new(1.6, 0.3, 5.4), at(left + 1, height, DEPTH / 2 - 3.6), timber, Enum.Material.Wood)

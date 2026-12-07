@@ -93,6 +93,10 @@ function WorkbenchMenu.start(openShop: (any?) -> ())
 		TextColor3 = Theme.cream, TextXAlignment = Enum.TextXAlignment.Left,
 	}, window)
 
+	local liftNote = Theme.text({
+		Position = UDim2.fromOffset(216, 440), Size = UDim2.fromOffset(490, 30), TextSize = 12, TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
+	}, window)
 	local vehicleButtons: { { spec: any, button: TextButton } } = {}
 	local refresh: () -> ()
 	for index, spec in ipairs(VehicleRoster) do
@@ -132,6 +136,16 @@ function WorkbenchMenu.start(openShop: (any?) -> ())
 			return
 		end
 		title.Text = spec.name
+		-- Parts can only be fitted with the bike up on the lift (when this map has one).
+		local needsLift = workspace:GetAttribute("LiftPosition") ~= nil
+		local onLift = not needsLift or player:GetAttribute("BikeOnLift") == spec.id
+		if onLift then
+			liftNote.Text = "Bike is on the lift. Ready to fit parts."
+			liftNote.TextColor3 = Theme.green
+		else
+			liftNote.Text = "Put this bike on the lift first: ride it into the garage, get off, switch the engine off, then use the lift (R)."
+			liftNote.TextColor3 = Theme.amber
+		end
 		local tuning = decode(player:GetAttribute("Upgrades"))[spec.id] or {}
 		local bag = decode(player:GetAttribute("Stock"))[spec.id] or {}
 		for _, row in ipairs(rows) do
@@ -148,13 +162,13 @@ function WorkbenchMenu.start(openShop: (any?) -> ())
 				local blocked = Upgrades.blocked(row.upgrade, tuning)
 				row.info.Text = blocked or `{waiting} in your bag. {row.upgrade.effect}`
 				row.info.TextColor3 = if blocked then Theme.amber else Theme.cream
-				row.fit.Text = if blocked then "LOCKED" else "FIT PART"
-				row.fit.BackgroundColor3 = if blocked then Theme.panel else Theme.red
+				row.fit.Text = if blocked then "LOCKED" elseif not onLift then "NEEDS LIFT" else "FIT PART"
+				row.fit.BackgroundColor3 = if blocked or not onLift then Theme.panel else Theme.red
 			end
 		end
 	end
 
-	for _, attribute in ipairs({ "Upgrades", "Stock", "Owned", "CanSpawnAny" }) do
+	for _, attribute in ipairs({ "Upgrades", "Stock", "Owned", "CanSpawnAny", "BikeOnLift" }) do
 		player:GetAttributeChangedSignal(attribute):Connect(function()
 			if window.Visible then
 				refresh()

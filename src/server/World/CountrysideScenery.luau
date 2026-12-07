@@ -895,15 +895,9 @@ local function homesteads(folder)
 	return count
 end
 
+-- The grey grade and sky are set in WorldBootstrap; only the sun position is kept here.
 local function atmosphere()
-	local grade = Lighting:FindFirstChild("Nineties") or Instance.new("ColorCorrectionEffect")
-	grade.Name = "Nineties"
-	grade.Saturation = -0.18
-	grade.Contrast = 0.08
-	grade.Brightness = 0.01
-	grade.TintColor = rgb(255, 244, 224)
-	grade.Parent = Lighting
-	Lighting.ClockTime = 17.2 -- long late-summer evening shadows
+	Lighting.ClockTime = 10.5 -- flat overcast morning light
 	Lighting.GeographicLatitude = 55
 end
 

@@ -3,6 +3,7 @@
 -- needed to tune the physical assembly and verify device-specific controls.
 
 local Players = game:GetService("Players")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -164,6 +165,11 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 	model:SetAttribute("SpeedKmh", 0)
 	model:SetAttribute("Gear", 0)
 	model:SetAttribute("ClutchEngaged", false)
+	-- Starting procedure: ignition on (I), fuel tap open (T), choke out when cold (C), neutral or clutch in, then F.
+	model:SetAttribute("Ignition", false)
+	model:SetAttribute("FuelTap", false)
+	model:SetAttribute("Choke", false)
+	model:SetAttribute("OnLift", false)
 
 	local root = Instance.new("Part")
 	root.Name = "Chassis"
@@ -940,6 +946,9 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 	local commandedForward = Vector3.zAxis
 	local lastCrashAt = 0
 	local stallReason: string? = nil
+	local fuelLeft = 8 -- seconds the engine runs on what is in the carburettor once the tap is shut
+	local richTime = 0
+	local richWarned = false
 	local rolledAbove = false -- the bike has been moving, so slowing to a halt in gear is a stop, not a launch
 	local _, targetYaw, _ = root.CFrame:ToOrientation()
 	local pitch = 0
@@ -957,12 +966,26 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		local character = player.Character
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 		if not humanoid or seat.Occupant ~= humanoid then return end
-		if action == "engine" then
+		if action == "ignition" then
+			local on = vehicle:GetAttribute("Ignition") ~= true
+			vehicle:SetAttribute("Ignition", on)
+			notify(if on then "Ignition on." else "Ignition off.")
+		elseif action == "fuel" then
+			local on = vehicle:GetAttribute("FuelTap") ~= true
+			vehicle:SetAttribute("FuelTap", on)
+			notify(if on then "Fuel tap open." else "Fuel tap closed.")
+		elseif action == "choke" then
+			local on = vehicle:GetAttribute("Choke") ~= true
+			vehicle:SetAttribute("Choke", on)
+			notify(if on then "Choke pulled out." else "Choke pushed in.")
+		elseif action == "engine" then
 			if drivetrain.isRunning() then
 				drivetrain.stop()
 				crankingUntil = 0
 				lastRunning = false
 				vehicle:SetAttribute("Stalled", false)
+			elseif vehicle:GetAttribute("Ignition") ~= true then
+				notify("Ignition is off. Press I first.")
 			elseif health <= 0 then
 				notify("Engine wrecked. Rebuild it in the garage (M).")
 			elseif drivetrain.isSeized() then
@@ -1009,6 +1032,25 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		end
 	end)
 
+	-- The lift (and putting the bike back down) moves the bike: set PlaceCFrame, then bump PlaceId.
+	;(connections :: any)[#connections + 1] = vehicle:GetAttributeChangedSignal("PlaceId"):Connect(function()
+		local placed = vehicle:GetAttribute("PlaceCFrame")
+		if typeof(placed) ~= "CFrame" then
+			return
+		end
+		vehicle:PivotTo(placed)
+		local _, yaw, _ = placed:ToOrientation()
+		targetYaw = yaw
+		pitch, roll, rollVelocity = 0, 0, 0
+		commandedSpeed = 0
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.AssemblyAngularVelocity = Vector3.zero
+	end)
+	seat:GetPropertyChangedSignal("Occupant"):Connect(function()
+		if seat.Occupant then
+			vehicle:SetAttribute("OnLift", false)
+		end
+	end)
 	seat:GetPropertyChangedSignal("Occupant"):Connect(function()
 		if not seat.Occupant then
 			drivetrain.stop()
@@ -1025,6 +1067,8 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			wheelie, wheelieVelocity, wheelieTime = 0, 0, 0
 			commandedSpeed = 0
 			rolledAbove = false
+			vehicle:SetAttribute("Ignition", false)
+			vehicle:SetAttribute("Choke", false)
 			yawRateNow = 0
 			rollVelocity = 0
 			lastInputAt = 0
@@ -1098,8 +1142,17 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 				-- The rider left while the starter was turning.
 			elseif gear ~= 0 and not centrifugal and not automatic and not input.clutch then
 				notify("Not started: you were in gear without the clutch. Pull the clutch (Shift) or select neutral.")
+			elseif vehicle:GetAttribute("FuelTap") ~= true then
+				notify("It turns over but nothing fires: the fuel tap is closed. Press T.")
+			elseif lastTemperature < 45 and vehicle:GetAttribute("Choke") ~= true then
+				notify("Cold engine, it will not catch. Pull the choke (C) and try again.")
+			elseif lastTemperature >= 45 and vehicle:GetAttribute("Choke") == true then
+				notify("Flooded: the engine is warm and the choke is out. Push it in (C) and try again.")
 			elseif drivetrain.start() then
 				lastRunning = true
+				richTime = 0
+				richWarned = false
+				fuelLeft = 8
 				vehicle:SetAttribute("Stalled", false)
 			end
 		end
@@ -1155,8 +1208,35 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		elseif gear == 0 or not drivetrain.isRunning() then
 			rolledAbove = false
 		end
+		-- Ignition and fuel keep the engine alive. A shut tap leaves a few seconds of fuel in the carburettor.
+		local choked = vehicle:GetAttribute("Choke") == true and lastTemperature > 70
+		if drivetrain.isRunning() then
+			if vehicle:GetAttribute("Ignition") ~= true then
+				stallReason = "Ignition switched off."
+				drivetrain.stop()
+			elseif vehicle:GetAttribute("FuelTap") ~= true then
+				fuelLeft -= deltaTime
+				if fuelLeft <= 0 then
+					stallReason = "Out of fuel: the fuel tap is closed. Press T, then F."
+					drivetrain.stop()
+				end
+			else
+				fuelLeft = 8
+			end
+			-- Choke left out on a warm engine: it runs rich and weak.
+			if choked and occupant then
+				richTime += deltaTime
+				if richTime > 4 and not richWarned then
+					richWarned = true
+					notify("Running rich: push the choke in (C).")
+				end
+			else
+				richTime = 0
+				richWarned = false
+			end
+		end
 		local result = drivetrain.step({
-			throttle = throttleOpen,
+			throttle = throttleOpen * (if choked then 0.65 else 1),
 			clutchPulled = clutchPulled,
 			gear = gear,
 			speed = speed * metersPerStud,
@@ -1502,6 +1582,7 @@ end
 local function removeVehicle(player: Player)
 	local vehicle = owned[player]
 	owned[player] = nil
+	player:SetAttribute("BikeOnLift", "")
 	if vehicle then
 		local health = vehicle:GetAttribute("EngineHealth")
 		local id = vehicle:GetAttribute("VehicleId")
@@ -1544,6 +1625,12 @@ local function spawnFor(player: Player, id: any, controlRemote: RemoteEvent): (b
 	vehicle:SetAttribute("OwnerUserId", player.UserId)
 	vehicle:SetAttribute("Tuning", HttpService:JSONEncode(Progression.tuning(player, spec.id)))
 	owned[player] = vehicle
+	player:SetAttribute("BikeOnLift", "")
+	vehicle:GetAttributeChangedSignal("OnLift"):Connect(function()
+		if owned[player] == vehicle then
+			player:SetAttribute("BikeOnLift", if vehicle:GetAttribute("OnLift") == true then spec.id else "")
+		end
+	end)
 	driveVehicle(spec, vehicle, controlRemote)
 	task.delay(0.25, function()
 		local seat = vehicle:FindFirstChild("RiderSeat") :: VehicleSeat?
@@ -1551,7 +1638,7 @@ local function spawnFor(player: Player, id: any, controlRemote: RemoteEvent): (b
 			seat:Sit(humanoid)
 		end
 	end)
-	return true, spec.name .. " is ready. Press F to start the engine."
+	return true, spec.name .. " is ready. To start: I ignition, T fuel tap, C choke if cold, neutral, then F."
 end
 
 local function getRemote(folder: Instance, name: string): RemoteEvent
@@ -1610,6 +1697,13 @@ function DeltaRuntime.start()
 				garageRemote:FireClient(player, false, "Go to the workbench in your garage to fit parts.", true)
 				return
 			end
+			if typeof(Workspace:GetAttribute("LiftPosition")) == "Vector3" then
+				local onLift = owned[player]
+				if not (onLift and onLift:GetAttribute("VehicleId") == spec.id and onLift:GetAttribute("OnLift") == true) then
+					garageRemote:FireClient(player, false, `Put your {spec.name} on the lift first: spawn it, ride it in and use the lift.`, true)
+					return
+				end
+			end
 			local ok, message = Progression.install(player, spec.id, upgradeId)
 			local vehicle = owned[player]
 			if ok and vehicle and vehicle:GetAttribute("VehicleId") == spec.id then
@@ -1638,6 +1732,48 @@ function DeltaRuntime.start()
 			removeVehicle(player)
 			garageRemote:FireClient(player, true, "Vehicle put away.")
 		end
+	end)
+	-- The bike lift in the garage: puts your bike up on the lift, and back down again.
+	ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt, player: Player)
+		if prompt.Name ~= "LiftPrompt" then
+			return
+		end
+		local liftTop = Workspace:GetAttribute("LiftPosition")
+		local floorSpot = Workspace:GetAttribute("LiftFloorPosition")
+		local facing = Workspace:GetAttribute("HomeFacing")
+		if typeof(liftTop) ~= "Vector3" or typeof(floorSpot) ~= "Vector3" or typeof(facing) ~= "Vector3" then
+			return
+		end
+		local vehicle = owned[player]
+		local root = if vehicle then vehicle.PrimaryPart else nil
+		local seat = if vehicle then vehicle:FindFirstChild("RiderSeat") :: VehicleSeat? else nil
+		if not vehicle or not root or not seat then
+			garageRemote:FireClient(player, false, "Spawn your bike from the garage menu (M) first, then ride it in here.")
+			return
+		end
+		if (root.Position - liftTop).Magnitude > 45 then
+			garageRemote:FireClient(player, false, "Your bike is too far away. Ride it into the garage first.")
+			return
+		end
+		if seat.Occupant then
+			garageRemote:FireClient(player, false, "Get off the bike first (Space).")
+			return
+		end
+		if vehicle:GetAttribute("EngineRunning") == true then
+			garageRemote:FireClient(player, false, "Switch the engine off first (F).")
+			return
+		end
+		local spec = findSpec(vehicle:GetAttribute("VehicleId"))
+		if not spec then
+			return
+		end
+		local up = vehicle:GetAttribute("OnLift") ~= true
+		local look = Vector3.new(facing.X, 0, facing.Z).Unit
+		local spot = (if up then liftTop else floorSpot) + Vector3.new(0, spec.scale + 0.2, 0)
+		vehicle:SetAttribute("PlaceCFrame", CFrame.lookAt(spot, spot - look))
+		vehicle:SetAttribute("PlaceId", ((vehicle:GetAttribute("PlaceId") or 0) :: number) + 1)
+		vehicle:SetAttribute("OnLift", up)
+		garageRemote:FireClient(player, true, if up then `{spec.name} is on the lift. Fit your parts at the workbench.` else `{spec.name} is back on the floor.`, true)
 	end)
 	Players.PlayerRemoving:Connect(function(player)
 		removeVehicle(player)

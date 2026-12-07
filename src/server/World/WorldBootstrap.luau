@@ -43,24 +43,33 @@ local function hasImportedTerrain(): boolean
 	return true
 end
 
+-- Flat grey, damp and cold: an overcast morning somewhere in the Eastern Bloc.
 local function configureCountrysideLighting()
-	Lighting.ClockTime = 14.2
-	Lighting.Brightness = 1.7
+	Lighting.ClockTime = 10.5
+	Lighting.Brightness = 1.15
 	Lighting.GlobalShadows = true
-	Lighting.Ambient = Color3.fromRGB(109, 112, 108)
-	Lighting.OutdoorAmbient = Color3.fromRGB(137, 141, 132)
-	Lighting.FogColor = Color3.fromRGB(164, 171, 166)
-	Lighting.FogStart = 180
-	Lighting.FogEnd = 2600
-	Lighting.EnvironmentDiffuseScale = 0.65
-	Lighting.EnvironmentSpecularScale = 0.3
-	Workspace.GlobalWind = Vector3.new(2.5, 0, -1)
-	Workspace.Terrain:SetMaterialColor(Enum.Material.Grass, Color3.fromRGB(105, 118, 78))
-	Workspace.Terrain:SetMaterialColor(Enum.Material.Asphalt, Color3.fromRGB(66, 65, 63))
-	Workspace.Terrain:SetMaterialColor(Enum.Material.Pavement, Color3.fromRGB(98, 96, 90))
+	Lighting.ShadowSoftness = 0.7
+	Lighting.Ambient = Color3.fromRGB(88, 92, 94)
+	Lighting.OutdoorAmbient = Color3.fromRGB(116, 120, 122)
+	Lighting.ColorShift_Top = Color3.fromRGB(178, 186, 190)
+	Lighting.FogColor = Color3.fromRGB(146, 152, 154)
+	Lighting.FogStart = 90
+	Lighting.FogEnd = 1500
+	Lighting.EnvironmentDiffuseScale = 0.5
+	Lighting.EnvironmentSpecularScale = 0.15
+	Workspace.GlobalWind = Vector3.new(3.5, 0, -1.5)
+	-- Dull, damp ground: grass the colour of old felt, wet dark asphalt, grey concrete.
+	local terrain = Workspace.Terrain
+	terrain:SetMaterialColor(Enum.Material.Grass, Color3.fromRGB(86, 94, 68))
+	terrain:SetMaterialColor(Enum.Material.Ground, Color3.fromRGB(88, 80, 70))
+	terrain:SetMaterialColor(Enum.Material.Mud, Color3.fromRGB(66, 58, 50))
+	terrain:SetMaterialColor(Enum.Material.Sand, Color3.fromRGB(128, 120, 104))
+	terrain:SetMaterialColor(Enum.Material.Rock, Color3.fromRGB(104, 104, 102))
+	terrain:SetMaterialColor(Enum.Material.Asphalt, Color3.fromRGB(54, 54, 54))
+	terrain:SetMaterialColor(Enum.Material.Pavement, Color3.fromRGB(92, 92, 90))
 	-- Short grass, so verges never swallow wheels or hide the road edge.
 	pcall(function()
-		(Workspace.Terrain :: any).GrassLength = 0.2
+		(terrain :: any).GrassLength = 0.2
 	end)
 
 	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
@@ -71,23 +80,32 @@ local function configureCountrysideLighting()
 		atmosphere = created
 	end
 	if atmosphere:IsA("Atmosphere") then
-		atmosphere.Density = 0.2
-		atmosphere.Offset = 0.04
-		atmosphere.Color = Color3.fromRGB(185, 194, 185)
-		atmosphere.Decay = Color3.fromRGB(110, 121, 118)
+		atmosphere.Density = 0.36
+		atmosphere.Offset = 0.08
+		atmosphere.Color = Color3.fromRGB(164, 171, 173)
+		atmosphere.Decay = Color3.fromRGB(96, 102, 106)
 		atmosphere.Glare = 0
-		atmosphere.Haze = 0.9
+		atmosphere.Haze = 2.4
 	end
 
-	local clouds = Workspace.Terrain:FindFirstChildOfClass("Clouds") :: Clouds?
+	local clouds = terrain:FindFirstChildOfClass("Clouds") :: Clouds?
 	if not clouds then
 		clouds = Instance.new("Clouds")
 		clouds.Name = "PamiskeClouds"
-		clouds.Parent = Workspace.Terrain
+		clouds.Parent = terrain
 	end
-	clouds.Cover = 0.82
-	clouds.Density = 0.65
-	clouds.Color = Color3.fromRGB(181, 185, 184)
+	clouds.Cover = 0.97
+	clouds.Density = 0.85
+	clouds.Color = Color3.fromRGB(150, 155, 157)
+
+	-- Cold, washed-out grade with a little grain of contrast.
+	local grade = (Lighting:FindFirstChild("Nineties") or Instance.new("ColorCorrectionEffect")) :: ColorCorrectionEffect
+	grade.Name = "Nineties"
+	grade.Saturation = -0.4
+	grade.Contrast = 0.14
+	grade.Brightness = -0.02
+	grade.TintColor = Color3.fromRGB(226, 233, 238)
+	grade.Parent = Lighting
 end
 
 function WorldBootstrap.start(): CFrame
