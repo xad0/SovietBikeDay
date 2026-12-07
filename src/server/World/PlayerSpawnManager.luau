@@ -16,7 +16,7 @@ local SPAWN_FOLDER_NAME = "PamiskePlayerSpawn"
 local ROAD_ID = "R2"
 local ROAD_POINT_INDEX = 4
 local SPAWN_OFFSET_STUDS = 38
-local DEPTH_HALF = 7 -- half the spawn house's depth
+local DEPTH_HALF = 8 -- half the spawn house's depth
 local spawnLocation: SpawnLocation? = nil
 local spawnCFrame = CFrame.identity
 local vehicleSpawnCFrame = CFrame.identity
@@ -42,14 +42,14 @@ local function roadsideDirection(): Vector3
 			local position = origin + across * SPAWN_OFFSET_STUDS
 			local centre = position + across * (10 + 8 + DEPTH_HALF)
 			local samples = { position, position + across * 10 }
-			-- Yard (24 either side, 31 in front of the house, 15 behind it).
-			for _, dx in ipairs({ -26, 0, 26 }) do
+			-- Yard (36 either side, 31 in front of the house, 15 behind it).
+			for _, dx in ipairs({ -36, 0, 36 }) do
 				for _, dz in ipairs({ -33, 0, 17 }) do
 					table.insert(samples, centre + tangent * dx + across * dz)
 				end
 			end
 			-- Parts shop, west of the yard.
-			local shop = position - tangent * 46 + across * 14
+			local shop = position - tangent * 54 + across * 14
 			for _, dx in ipairs({ -9, 0, 9 }) do
 				for _, dz in ipairs({ -6, 0, 6 }) do
 					table.insert(samples, shop + tangent * dx + across * dz)
@@ -246,7 +246,7 @@ function PlayerSpawnManager.start(): CFrame
 			warn("[PlayerSpawnManager] Spawn house failed: " .. tostring(problem))
 		end
 		-- The parts shop stands west of the yard, along the road.
-		local shopCentre = position - tangent * 46 + roadside * 14
+		local shopCentre = position - tangent * 54 + roadside * 14
 		local shopBuilt, shopProblem = pcall(SpawnHouse.buildShop, houseFolder, shopCentre, -roadside)
 		if not shopBuilt then
 			warn("[PlayerSpawnManager] Parts shop failed: " .. tostring(shopProblem))

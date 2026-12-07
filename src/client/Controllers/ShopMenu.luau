@@ -1,6 +1,7 @@
 --!strict
 -- The parts shop: pick one of your vehicles, see what its engine is doing and buy parts for it.
 -- Opens from the shop building (walk up and press the prompt key) or from the garage's UPGRADE button.
+-- Parts bought here go into your bag; fit them at the workbench in your garage.
 -- The server checks prices, prerequisites and ownership; this screen only shows and asks.
 
 local HttpService = game:GetService("HttpService")
@@ -171,6 +172,12 @@ function ShopMenu.start(): { open: (any?) -> () }
 			return
 		end
 		local tuning = decode(player:GetAttribute("Upgrades"))[spec.id] or {}
+		local bag = decode(player:GetAttribute("Stock"))[spec.id] or {}
+		-- Paid-for levels: fitted plus waiting in the bag. Buying is priced and gated on these.
+		local paid: { [string]: number } = table.clone(tuning)
+		for upgradeId, count in pairs(bag) do
+			paid[upgradeId] = (paid[upgradeId] or 0) + count
+		end
 		local health = (decode(player:GetAttribute("Condition"))[spec.id] or 100) :: number
 
 		vehicleName.Text = spec.name
@@ -190,19 +197,20 @@ function ShopMenu.start(): { open: (any?) -> () }
 		end
 
 		for _, row in ipairs(rows) do
-			local level = (tuning[row.upgrade.id] or 0) :: number
+			local level = (paid[row.upgrade.id] or 0) :: number
+			local waiting = (bag[row.upgrade.id] or 0) :: number
 			local max = #row.upgrade.prices
 			local price = Upgrades.price(row.upgrade, spec.category, level)
-			local blocked = if price then Upgrades.blocked(row.upgrade, tuning) else nil
+			local blocked = if price then Upgrades.blocked(row.upgrade, paid) else nil
 			row.pips.Text = string.rep("■", level) .. string.rep("□", max - level)
-			row.info.Text = blocked or row.upgrade.effect
+			row.info.Text = blocked or (if waiting > 0 then `{waiting} in your bag: fit it at the garage workbench` else row.upgrade.effect)
 			row.info.TextColor3 = if blocked then Theme.amber else Theme.muted
 			row.buy.Text = if not price then "FULLY UPGRADED" elseif blocked then "LOCKED" else `BUY  {price} rub`
 			row.buy.BackgroundColor3 = if price and not blocked and rubles >= price then Theme.red else Theme.panel
 		end
 	end
 
-	for _, attribute in ipairs({ "Rubles", "Upgrades", "Condition", "Owned", "CanSpawnAny" }) do
+	for _, attribute in ipairs({ "Rubles", "Upgrades", "Condition", "Owned", "CanSpawnAny", "Stock" }) do
 		player:GetAttributeChangedSignal(attribute):Connect(function()
 			if window.Visible then
 				refresh()

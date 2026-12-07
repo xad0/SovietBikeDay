@@ -935,6 +935,12 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 	local gear = 0
 	local lastCommand: { [Player]: number } = {}
 	local lastInputAt = 0
+	-- Crash and stop detection: what the script pushed last frame against what physics gave back.
+	local commandedSpeed = 0
+	local commandedForward = Vector3.zAxis
+	local lastCrashAt = 0
+	local stallReason: string? = nil
+	local rolledAbove = false -- the bike has been moving, so slowing to a halt in gear is a stop, not a launch
 	local _, targetYaw, _ = root.CFrame:ToOrientation()
 	local pitch = 0
 	local sidecarJoint = vehicle:FindFirstChild("SidecarWheelJoint", true) :: Motor6D?
@@ -1017,6 +1023,8 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			vehicle:SetAttribute("Lugging", false)
 			input = { throttle = 0, steer = 0, clutch = false, wheelie = false }
 			wheelie, wheelieVelocity, wheelieTime = 0, 0, 0
+			commandedSpeed = 0
+			rolledAbove = false
 			yawRateNow = 0
 			rollVelocity = 0
 			lastInputAt = 0
@@ -1098,6 +1106,55 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		local reversing = input.throttle < 0 and speed <= 0.5
 		throttleOpen = approach(throttleOpen, if braking then 0 else math.max(input.throttle, 0), throttleResponse * deltaTime)
 		local clutchPulled = input.clutch or reversing or os.clock() < shiftUntil
+
+		-- Hitting something: the script pushed the bike along at commandedSpeed, but a wall, a pole or a
+		-- building took the speed away. How much was lost is how hard the bike hit.
+		if occupant and commandedSpeed > 8 and os.clock() - lastCrashAt > 0.6 and os.clock() - spawnedAt > 2 then
+			local along = velocity:Dot(commandedForward)
+			local lost = commandedSpeed - along
+			if lost > math.max(7, commandedSpeed * 0.4) then
+				lastCrashAt = os.clock()
+				wheelie, wheelieVelocity, wheelieTime = 0, 0, 0
+				throttleOpen = 0
+				diveVelocity -= math.clamp(lost / 25, 0.2, 1.4)
+				-- The engine only dies if it was connected to the wheel (or the hit was brutal).
+				if drivetrain.isRunning() and (lost > 30 or (gear ~= 0 and not input.clutch)) then
+					stallReason = "Crashed! The impact killed the engine. Pull the clutch (Shift) and press F to restart."
+					drivetrain.stop()
+				else
+					notify("Crashed!")
+				end
+				if lost > 12 and health > 0 then
+					health = math.max(0, health - math.clamp((lost - 12) * 0.5, 1, 45))
+					vehicle:SetAttribute("EngineHealth", math.floor(health))
+					lastHealthNotice = health
+					if health <= 0 then
+						drivetrain.stop()
+						stallReason = "Engine wrecked in the crash! Rebuild it in the garage (M)."
+					end
+				end
+				if lost > 55 then
+					-- A violent stop throws the rider off.
+					notify("Thrown off the bike!")
+					occupant.Sit = false
+					occupant:ChangeState(Enum.HumanoidStateType.FallingDown)
+				end
+			end
+		end
+
+		-- Coming to a stop in gear with the clutch out kills a manual engine.
+		if math.abs(speed) > 6 then
+			rolledAbove = true
+		end
+		if occupant and drivetrain.isRunning() and not centrifugal and not automatic and gear >= 1
+			and not input.clutch and os.clock() >= shiftUntil and rolledAbove and speed > -0.5 and speed < 1.2
+			and input.throttle < 0.1 then
+			rolledAbove = false
+			stallReason = "Stalled: you stopped in gear. Pull the clutch (Shift) before you stop, or shift to neutral."
+			drivetrain.stop()
+		elseif gear == 0 or not drivetrain.isRunning() then
+			rolledAbove = false
+		end
 		local result = drivetrain.step({
 			throttle = throttleOpen,
 			clutchPulled = clutchPulled,
@@ -1125,6 +1182,8 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			if lastRunning and not result.running then
 				if result.seized then
 					notify("Engine seized from overheating! Let it cool down, then press F.")
+				elseif stallReason then
+					notify(stallReason :: string)
 				elseif centrifugal then
 					notify("Engine died. Press F to restart.")
 				elseif automatic then
@@ -1143,6 +1202,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 				notify("Bump-started!")
 			end
 		end
+		stallReason = nil
 		lastRunning = result.running
 
 		-- Air time pays a small bonus when the bike lands again.
@@ -1281,6 +1341,8 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			end
 		end
 		root.AssemblyLinearVelocity = newForward * speed + Vector3.new(0, vertical, 0)
+		commandedSpeed = if occupant then speed else 0
+		commandedForward = newForward
 
 		steeringJoint.C0 = steeringBase * CFrame.Angles(0, -math.rad(steerPosition * maxSteerDegrees), 0)
 		-- Each wheel follows its own patch of ground, within the travel of its springs.
@@ -1531,6 +1593,24 @@ function DeltaRuntime.start()
 				return
 			end
 			local ok, message = Progression.buy(player, spec.id, spec.category, upgradeId)
+			local vehicle = owned[player]
+			if ok and vehicle and vehicle:GetAttribute("VehicleId") == spec.id then
+				vehicle:SetAttribute("Tuning", HttpService:JSONEncode(Progression.tuning(player, spec.id)))
+			end
+			garageRemote:FireClient(player, ok, message, true)
+		elseif action == "install" then
+			local spec = findSpec(id)
+			if not spec then
+				return
+			end
+			-- Parts are fitted at the workbench in the garage.
+			local bench = Workspace:GetAttribute("WorkbenchPosition")
+			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if typeof(bench) == "Vector3" and (not root or (root.Position - bench).Magnitude > 30) then
+				garageRemote:FireClient(player, false, "Go to the workbench in your garage to fit parts.", true)
+				return
+			end
+			local ok, message = Progression.install(player, spec.id, upgradeId)
 			local vehicle = owned[player]
 			if ok and vehicle and vehicle:GetAttribute("VehicleId") == spec.id then
 				vehicle:SetAttribute("Tuning", HttpService:JSONEncode(Progression.tuning(player, spec.id)))

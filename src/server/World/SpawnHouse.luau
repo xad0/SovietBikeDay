@@ -1,17 +1,21 @@
 --!strict
--- The player's house beside the spawn pad: a small village cottage on a levelled foundation,
--- facing the road, with the garage yard in front of it.
+-- The player's house beside the spawn pad: a village house with an attached garage (workbench, lift,
+-- tool wall) on a levelled foundation, facing the road, with the yard in front of it.
 
 local Workspace = game:GetService("Workspace")
 
 local SpawnHouse = {}
 
-local WIDTH = 20 -- along the road
-local DEPTH = 14 -- away from the road
+local HOUSE_WIDTH = 22 -- the dwelling, along the road
+local GARAGE_WIDTH = 20 -- the garage beside it
+local TOTAL_WIDTH = HOUSE_WIDTH + GARAGE_WIDTH
+local DEPTH = 16 -- away from the road
 local WALL = 0.8
-local HEIGHT = 9
+local HEIGHT = 10
 local DOOR = 4
 local DOOR_HEIGHT = 7
+local GARAGE_DOOR = 12
+local GARAGE_DOOR_HEIGHT = 7.5
 local ROOF_RISE = 4
 
 local rgb = Color3.fromRGB
@@ -50,7 +54,7 @@ type Site = { model: Model, frame: CFrame, floorY: number, at: (number, number, 
 -- Levels a foundation under a building of the given size. `center` is the middle of the building
 -- on the ground; `toRoad` is a flat unit vector pointing at the road. Local -Z is the front.
 -- Returns nil when the site is not usable (no terrain, or the ground is too steep).
-local function prepareSite(parent: Instance, name: string, center: Vector3, toRoad: Vector3, width: number, depth: number): Site?
+local function prepareSite(parent: Instance, name: string, center: Vector3, toRoad: Vector3, width: number, depth: number, maxSteep: number?): Site?
 	local frame = CFrame.lookAt(Vector3.new(center.X, 0, center.Z), Vector3.new(center.X, 0, center.Z) + toRoad)
 	local lowest, highest = math.huge, -math.huge
 	for _, dx in ipairs({ -width / 2, 0, width / 2 }) do
@@ -65,7 +69,7 @@ local function prepareSite(parent: Instance, name: string, center: Vector3, toRo
 			highest = math.max(highest, y)
 		end
 	end
-	if highest - lowest > 14 then
+	if highest - lowest > (maxSteep or 14) then
 		warn(string.format("[SpawnHouse] Site of %s too steep (%.1f studs); skipping it.", name, highest - lowest))
 		return nil
 	end
@@ -83,45 +87,86 @@ local function prepareSite(parent: Instance, name: string, center: Vector3, toRo
 end
 
 function SpawnHouse.build(parent: Instance, center: Vector3, toRoad: Vector3): boolean
-	local site = prepareSite(parent, "SpawnHouse", center, toRoad, WIDTH, DEPTH)
+	local site = prepareSite(parent, "SpawnHouse", center, toRoad, TOTAL_WIDTH, DEPTH, 24)
 	if not site then
 		return false
 	end
 	local model, frame, floorY, at = site.model, site.frame, site.floorY, site.at
-	part(model, "Floor", Vector3.new(WIDTH, 0.2, DEPTH), at(0, 0.1, 0), rgb(150, 110, 72), Enum.Material.WoodPlanks)
+	-- The dwelling takes the right part of the building and the garage the left; local -Z is the front.
+	local houseLeft = -TOTAL_WIDTH / 2 + GARAGE_WIDTH
+	local HX = houseLeft + HOUSE_WIDTH / 2 -- middle of the dwelling
+	local GX = -TOTAL_WIDTH / 2 + GARAGE_WIDTH / 2 -- middle of the garage
+	local right = TOTAL_WIDTH / 2
+	local left = -TOTAL_WIDTH / 2
 
-	-- Walls. The front has a doorway; every wall gets a window pane set in a timber frame.
-	local sideWidth = (WIDTH - DOOR) / 2
-	part(model, "FrontLeft", Vector3.new(sideWidth, HEIGHT, WALL), at(-(DOOR / 2 + sideWidth / 2), HEIGHT / 2, -DEPTH / 2), plaster, Enum.Material.Plaster)
-	part(model, "FrontRight", Vector3.new(sideWidth, HEIGHT, WALL), at(DOOR / 2 + sideWidth / 2, HEIGHT / 2, -DEPTH / 2), plaster, Enum.Material.Plaster)
-	part(model, "Lintel", Vector3.new(DOOR, HEIGHT - DOOR_HEIGHT, WALL), at(0, DOOR_HEIGHT + (HEIGHT - DOOR_HEIGHT) / 2, -DEPTH / 2), plaster, Enum.Material.Plaster)
-	part(model, "BackWall", Vector3.new(WIDTH, HEIGHT, WALL), at(0, HEIGHT / 2, DEPTH / 2), plaster, Enum.Material.Plaster)
-	part(model, "LeftWall", Vector3.new(WALL, HEIGHT, DEPTH), at(-WIDTH / 2, HEIGHT / 2, 0), plaster, Enum.Material.Plaster)
-	part(model, "RightWall", Vector3.new(WALL, HEIGHT, DEPTH), at(WIDTH / 2, HEIGHT / 2, 0), plaster, Enum.Material.Plaster)
-	for _, x in ipairs({ -WIDTH / 2, WIDTH / 2 }) do
+	part(model, "HouseFloor", Vector3.new(HOUSE_WIDTH, 0.2, DEPTH), at(HX, 0.1, 0), rgb(150, 110, 72), Enum.Material.WoodPlanks)
+	part(model, "GarageFloor", Vector3.new(GARAGE_WIDTH, 0.2, DEPTH), at(GX, 0.1, 0), rgb(122, 120, 112), Enum.Material.Concrete)
+
+	-- ===== Outer walls =====
+	-- Dwelling front, with the doorway.
+	local frontSide = (HOUSE_WIDTH - DOOR) / 2
+	part(model, "FrontLeft", Vector3.new(frontSide, HEIGHT, WALL), at(HX - (DOOR / 2 + frontSide / 2), HEIGHT / 2, -DEPTH / 2), plaster, Enum.Material.Plaster)
+	part(model, "FrontRight", Vector3.new(frontSide, HEIGHT, WALL), at(HX + (DOOR / 2 + frontSide / 2), HEIGHT / 2, -DEPTH / 2), plaster, Enum.Material.Plaster)
+	part(model, "Lintel", Vector3.new(DOOR, HEIGHT - DOOR_HEIGHT, WALL), at(HX, DOOR_HEIGHT + (HEIGHT - DOOR_HEIGHT) / 2, -DEPTH / 2), plaster, Enum.Material.Plaster)
+	-- Garage front, with the wide opening the bikes ride out through.
+	local garageSide = (GARAGE_WIDTH - GARAGE_DOOR) / 2
+	part(model, "GarageFrontLeft", Vector3.new(garageSide, HEIGHT, WALL), at(GX - (GARAGE_DOOR / 2 + garageSide / 2), HEIGHT / 2, -DEPTH / 2), plaster, Enum.Material.Plaster)
+	part(model, "GarageFrontRight", Vector3.new(garageSide, HEIGHT, WALL), at(GX + (GARAGE_DOOR / 2 + garageSide / 2), HEIGHT / 2, -DEPTH / 2), plaster, Enum.Material.Plaster)
+	part(model, "GarageLintel", Vector3.new(GARAGE_DOOR, HEIGHT - GARAGE_DOOR_HEIGHT, WALL), at(GX, GARAGE_DOOR_HEIGHT + (HEIGHT - GARAGE_DOOR_HEIGHT) / 2, -DEPTH / 2), plaster, Enum.Material.Plaster)
+	-- The roller door is rolled up above the opening.
+	local coil = part(model, "RollerDoorCoil", Vector3.new(GARAGE_DOOR, 1.1, 1.1), at(GX, GARAGE_DOOR_HEIGHT - 0.6, -DEPTH / 2 + 0.9), steel, Enum.Material.Metal, false)
+	coil.Shape = Enum.PartType.Cylinder
+	part(model, "RollerDoorRailLeft", Vector3.new(0.4, GARAGE_DOOR_HEIGHT, 0.5), at(GX - GARAGE_DOOR / 2 + 0.2, GARAGE_DOOR_HEIGHT / 2, -DEPTH / 2 + 0.4), steel, Enum.Material.Metal, false)
+	part(model, "RollerDoorRailRight", Vector3.new(0.4, GARAGE_DOOR_HEIGHT, 0.5), at(GX + GARAGE_DOOR / 2 - 0.2, GARAGE_DOOR_HEIGHT / 2, -DEPTH / 2 + 0.4), steel, Enum.Material.Metal, false)
+
+	part(model, "BackWall", Vector3.new(TOTAL_WIDTH, HEIGHT, WALL), at(0, HEIGHT / 2, DEPTH / 2), plaster, Enum.Material.Plaster)
+	part(model, "LeftWall", Vector3.new(WALL, HEIGHT, DEPTH), at(left, HEIGHT / 2, 0), plaster, Enum.Material.Plaster)
+	part(model, "RightWall", Vector3.new(WALL, HEIGHT, DEPTH), at(right, HEIGHT / 2, 0), plaster, Enum.Material.Plaster)
+	for _, x in ipairs({ left, right }) do
 		for _, z in ipairs({ -DEPTH / 2, DEPTH / 2 }) do
 			part(model, "CornerPost", Vector3.new(1.2, HEIGHT, 1.2), at(x, HEIGHT / 2, z), timber, Enum.Material.Wood)
 		end
 	end
 
-	local function window(x: number, z: number, onFront: boolean)
-		local size = if onFront then Vector3.new(3.4, 3, 0.3) else Vector3.new(0.3, 3, 3.4)
-		local frameSize = if onFront then Vector3.new(4.2, 3.8, 0.2) else Vector3.new(0.2, 3.8, 4.2)
-		local outward = if onFront then -1 else (if x < 0 then -1 else 1)
-		local ox = if onFront then 0 else outward * 0.45
-		local oz = if onFront then outward * 0.45 else 0
-		part(model, "WindowFrame", frameSize, at(x + ox, 5, z + oz), timber, Enum.Material.Wood, false)
-		local glass = part(model, "WindowGlass", size, at(x + ox * 1.2, 5, z + oz * 1.2), rgb(190, 220, 232), Enum.Material.Glass, false)
+	-- ===== Inner walls =====
+	-- Between garage and dwelling, with a doorway so you can walk through.
+	local passage = 4
+	local frontRun = DEPTH / 2 - passage / 2
+	part(model, "PartitionFront", Vector3.new(WALL, HEIGHT, frontRun), at(houseLeft, HEIGHT / 2, -DEPTH / 2 + frontRun / 2), plaster, Enum.Material.Plaster)
+	part(model, "PartitionBack", Vector3.new(WALL, HEIGHT, frontRun), at(houseLeft, HEIGHT / 2, DEPTH / 2 - frontRun / 2), plaster, Enum.Material.Plaster)
+	part(model, "PartitionLintel", Vector3.new(WALL, HEIGHT - DOOR_HEIGHT, passage), at(houseLeft, DOOR_HEIGHT + (HEIGHT - DOOR_HEIGHT) / 2, 0), plaster, Enum.Material.Plaster)
+	-- Between the living room and the bedroom at the back of the dwelling.
+	local roomZ = 1.5
+	local roomDoorX = houseLeft + 7
+	local roomDoor = 4
+	local leftRun = roomDoorX - roomDoor / 2 - houseLeft
+	local rightRun = right - (roomDoorX + roomDoor / 2)
+	part(model, "RoomWallLeft", Vector3.new(leftRun, HEIGHT, WALL), at(houseLeft + leftRun / 2, HEIGHT / 2, roomZ), plaster, Enum.Material.Plaster)
+	part(model, "RoomWallRight", Vector3.new(rightRun, HEIGHT, WALL), at(right - rightRun / 2, HEIGHT / 2, roomZ), plaster, Enum.Material.Plaster)
+	part(model, "RoomLintel", Vector3.new(roomDoor, HEIGHT - DOOR_HEIGHT, WALL), at(roomDoorX, DOOR_HEIGHT + (HEIGHT - DOOR_HEIGHT) / 2, roomZ), plaster, Enum.Material.Plaster)
+
+	local function window(x: number, z: number, face: string, y: number?)
+		local wy = y or 5
+		local onZ = face == "front" or face == "back"
+		local outX = if face == "left" then -1 elseif face == "right" then 1 else 0
+		local outZ = if face == "front" then -1 elseif face == "back" then 1 else 0
+		local size = if onZ then Vector3.new(3.4, 3, 0.3) else Vector3.new(0.3, 3, 3.4)
+		local frameSize = if onZ then Vector3.new(4.2, 3.8, 0.2) else Vector3.new(0.2, 3.8, 4.2)
+		part(model, "WindowFrame", frameSize, at(x + outX * 0.45, wy, z + outZ * 0.45), timber, Enum.Material.Wood, false)
+		local glass = part(model, "WindowGlass", size, at(x + outX * 0.54, wy, z + outZ * 0.54), rgb(190, 220, 232), Enum.Material.Glass, false)
 		glass.Transparency = 0.45
 	end
-	window(-6.5, -DEPTH / 2, true)
-	window(6.5, -DEPTH / 2, true)
-	window(-WIDTH / 2, 0, false)
-	window(WIDTH / 2, 0, false)
+	window(HX - 5.5, -DEPTH / 2, "front")
+	window(HX + 5.5, -DEPTH / 2, "front")
+	window(right, -3.5, "right")
+	window(right, 5.5, "right")
+	window(HX, DEPTH / 2, "back")
+	window(left, -2, "left")
+	window(left, 4.5, "left")
 
 	-- Door left open, with a stone step and a name board above it.
-	part(model, "Step", Vector3.new(DOOR + 2, 0.6, 2.4), at(0, 0.3 - 0.3, -DEPTH / 2 - 1.5), stone, Enum.Material.Concrete)
-	local board = part(model, "NameBoard", Vector3.new(6, 1.4, 0.3), at(0, HEIGHT + 0.2 - 0.6, -DEPTH / 2 - 0.5), timber, Enum.Material.Wood, false)
+	part(model, "Step", Vector3.new(DOOR + 2, 0.6, 2.4), at(HX, 0, -DEPTH / 2 - 1.5), stone, Enum.Material.Concrete)
+	local board = part(model, "NameBoard", Vector3.new(6, 1.4, 0.3), at(HX, DOOR_HEIGHT + 1.6, -DEPTH / 2 - 0.5), timber, Enum.Material.Wood, false)
 	local gui = Instance.new("SurfaceGui")
 	gui.Face = Enum.NormalId.Front
 	gui.Parent = board
@@ -133,47 +178,166 @@ function SpawnHouse.build(parent: Instance, center: Vector3, toRoad: Vector3): b
 	label.Font = Enum.Font.GothamBold
 	label.TextColor3 = rgb(236, 226, 196)
 	label.Parent = gui
+	local garageBoard = part(model, "GarageBoard", Vector3.new(8, 1.2, 0.3), at(GX, HEIGHT - 0.7, -DEPTH / 2 - 0.5), timber, Enum.Material.Wood, false)
+	local garageGui = Instance.new("SurfaceGui")
+	garageGui.Face = Enum.NormalId.Front
+	garageGui.Parent = garageBoard
+	local garageLabel = Instance.new("TextLabel")
+	garageLabel.Size = UDim2.fromScale(1, 1)
+	garageLabel.BackgroundTransparency = 1
+	garageLabel.Text = "GARAŽAS"
+	garageLabel.TextScaled = true
+	garageLabel.Font = Enum.Font.GothamBold
+	garageLabel.TextColor3 = rgb(236, 226, 196)
+	garageLabel.Parent = garageGui
 
-	-- Gabled roof: two sloped panels along the ridge and a stepped gable fill at each end.
+	-- Gabled roof over the whole building: two sloped panels along the ridge and a stepped gable fill at each end.
 	local run = DEPTH / 2 + 1.2
 	local slope = math.sqrt(run * run + ROOF_RISE * ROOF_RISE)
 	local angle = math.atan2(ROOF_RISE, run)
 	for _, side in ipairs({ -1, 1 }) do
-		part(model, "Roof", Vector3.new(WIDTH + 2.4, 0.6, slope + 0.4),
+		part(model, "Roof", Vector3.new(TOTAL_WIDTH + 2.4, 0.6, slope + 0.4),
 			at(0, HEIGHT + ROOF_RISE / 2 + 0.3, side * run / 2) * CFrame.Angles(side * angle, 0, 0), roofColor, Enum.Material.Slate, false)
 	end
-	part(model, "Ridge", Vector3.new(WIDTH + 2.6, 0.5, 0.8), at(0, HEIGHT + ROOF_RISE + 0.5, 0), timber, Enum.Material.Wood, false)
+	part(model, "Ridge", Vector3.new(TOTAL_WIDTH + 2.6, 0.5, 0.8), at(0, HEIGHT + ROOF_RISE + 0.5, 0), timber, Enum.Material.Wood, false)
 	for step = 0, 3 do
 		local depth = DEPTH * (1 - step / 4.4)
-		for _, x in ipairs({ -WIDTH / 2, WIDTH / 2 }) do
+		for _, x in ipairs({ left, right }) do
 			part(model, "Gable", Vector3.new(WALL, 1, depth), at(x, HEIGHT + 0.5 + step, 0), plaster, Enum.Material.Plaster, false)
 		end
 	end
-	part(model, "Ceiling", Vector3.new(WIDTH, 0.3, DEPTH), at(0, HEIGHT, 0), rgb(190, 170, 130), Enum.Material.WoodPlanks, false)
+	part(model, "Ceiling", Vector3.new(TOTAL_WIDTH, 0.3, DEPTH), at(0, HEIGHT, 0), rgb(190, 170, 130), Enum.Material.WoodPlanks, false)
 
 	-- Chimney
-	part(model, "Chimney", Vector3.new(2.2, ROOF_RISE + 6, 2.2), at(6, HEIGHT + (ROOF_RISE + 6) / 2 - 1, 3), rgb(150, 82, 62), Enum.Material.Brick, false)
+	part(model, "Chimney", Vector3.new(2.2, ROOF_RISE + 6, 2.2), at(right - 4, HEIGHT + (ROOF_RISE + 6) / 2 - 1, 4), rgb(150, 82, 62), Enum.Material.Brick, false)
 
-	-- A little furniture, so it reads as somewhere to live
-	part(model, "Bed", Vector3.new(4, 1.4, 7), at(-7, 0.9, 3), rgb(120, 140, 120), Enum.Material.Fabric)
-	part(model, "Pillow", Vector3.new(3, 0.6, 1.4), at(-7, 1.9, 5.8), rgb(230, 224, 210), Enum.Material.Fabric, false)
-	part(model, "TableTop", Vector3.new(5, 0.4, 3), at(5, 3, 1), timber, Enum.Material.Wood)
-	for _, x in ipairs({ 3, 7 }) do
-		for _, z in ipairs({ 0, 2 }) do
+	-- ===== Dwelling: bedroom at the back, living room and kitchen at the front =====
+	part(model, "Bed", Vector3.new(7, 1.4, 4), at(right - 5, 0.9, DEPTH / 2 - 3), rgb(120, 140, 120), Enum.Material.Fabric)
+	part(model, "Pillow", Vector3.new(1.4, 0.6, 3), at(right - 7.8, 1.9, DEPTH / 2 - 3), rgb(230, 224, 210), Enum.Material.Fabric, false)
+	part(model, "Wardrobe", Vector3.new(4, 7, 1.6), at(houseLeft + 3, 3.5, DEPTH / 2 - 1.4), timber, Enum.Material.Wood)
+	part(model, "BedsideTable", Vector3.new(1.6, 1.6, 1.6), at(right - 1.4, 0.9, DEPTH / 2 - 1.6), timber, Enum.Material.Wood)
+	part(model, "Rug", Vector3.new(7, 0.1, 5), at(HX - 2, 0.25, -3), rgb(142, 70, 60), Enum.Material.Fabric, false)
+	part(model, "TableTop", Vector3.new(5, 0.4, 3), at(HX + 5, 3, -3.5), timber, Enum.Material.Wood)
+	for _, x in ipairs({ HX + 3, HX + 7 }) do
+		for _, z in ipairs({ -4.5, -2.5 }) do
 			part(model, "TableLeg", Vector3.new(0.4, 2.8, 0.4), at(x, 1.5, z), timber, Enum.Material.Wood, false)
 		end
 	end
-	local lampBulb = part(model, "Lamp", Vector3.new(1, 1, 1), at(0, HEIGHT - 1.2, 0), rgb(255, 224, 160), Enum.Material.Neon, false)
+	for _, chair in ipairs({ { HX + 3.5, -6 }, { HX + 6.5, -6 }, { HX + 3.5, -1 }, { HX + 6.5, -1 } }) do
+		part(model, "Chair", Vector3.new(1.6, 1.8, 1.6), at(chair[1], 1, chair[2]), rgb(150, 110, 72), Enum.Material.Wood)
+	end
+	-- Kitchen counter along the right wall, with a stove and a sink
+	part(model, "KitchenCounter", Vector3.new(2.4, 3.2, 8), at(right - 1.6, 1.6, -3.8), rgb(176, 138, 92), Enum.Material.Wood)
+	part(model, "Stove", Vector3.new(2, 0.5, 2.4), at(right - 1.6, 3.45, -5.8), rgb(40, 40, 38), Enum.Material.Metal, false)
+	part(model, "Sink", Vector3.new(1.8, 0.4, 2.2), at(right - 1.6, 3.4, -1.8), rgb(176, 180, 178), Enum.Material.Metal, false)
+	part(model, "Sofa", Vector3.new(7, 2, 2.6), at(HX - 5, 1.1, 0), rgb(102, 84, 70), Enum.Material.Fabric)
+	part(model, "SofaBack", Vector3.new(7, 2.4, 0.8), at(HX - 5, 2.4, 1), rgb(88, 70, 58), Enum.Material.Fabric)
+
+	local lampBulb = part(model, "Lamp", Vector3.new(1, 1, 1), at(HX, HEIGHT - 1.2, -2), rgb(255, 224, 160), Enum.Material.Neon, false)
 	lampBulb.Shape = Enum.PartType.Ball
 	local light = Instance.new("PointLight")
-	light.Range = 22
+	light.Range = 26
 	light.Brightness = 1.2
 	light.Color = lampBulb.Color
 	light.Shadows = false
 	light.Parent = lampBulb
+	local bedLamp = part(model, "BedroomLamp", Vector3.new(0.8, 0.8, 0.8), at(HX, HEIGHT - 1.2, DEPTH / 2 - 3), rgb(255, 224, 160), Enum.Material.Neon, false)
+	bedLamp.Shape = Enum.PartType.Ball
+	local bedLight = Instance.new("PointLight")
+	bedLight.Range = 18
+	bedLight.Brightness = 0.9
+	bedLight.Color = bedLamp.Color
+	bedLight.Shadows = false
+	bedLight.Parent = bedLamp
 
+	-- ===== Garage: workbench, tool wall, lift, shelves, tyres and barrels =====
+	local benchZ = DEPTH / 2 - 1.8
+	local benchX = GX - 1.5
+	part(model, "WorkbenchTop", Vector3.new(11, 0.5, 2.8), at(benchX, 3.5, benchZ), rgb(138, 98, 62), Enum.Material.WoodPlanks)
+	part(model, "WorkbenchShelf", Vector3.new(10.4, 0.3, 2.4), at(benchX, 1.2, benchZ), timber, Enum.Material.Wood)
+	for _, x in ipairs({ benchX - 5.2, benchX + 5.2 }) do
+		for _, z in ipairs({ benchZ - 1.1, benchZ + 1.1 }) do
+			part(model, "WorkbenchLeg", Vector3.new(0.5, 3.3, 0.5), at(x, 1.65, z), timber, Enum.Material.Wood)
+		end
+	end
+	part(model, "ToolChest", Vector3.new(3, 3.4, 2.4), at(benchX + 7.4, 1.7, benchZ), rgb(168, 44, 36), Enum.Material.Metal)
+	for drawer = 1, 3 do
+		part(model, "ChestDrawer", Vector3.new(2.6, 0.9, 0.2), at(benchX + 7.4, 0.5 + drawer * 0.95, benchZ - 1.25), rgb(120, 30, 26), Enum.Material.Metal, false)
+	end
+	part(model, "Vise", Vector3.new(0.9, 0.9, 1.3), at(benchX - 4, 4.2, benchZ - 1), rgb(52, 56, 58), Enum.Material.Metal, false)
+	-- A little engine on the bench, so the table reads as somewhere engines get worked on
+	part(model, "BenchCrankcase", Vector3.new(1.8, 1.1, 1.4), at(benchX + 1, 4.3, benchZ), rgb(160, 164, 160), Enum.Material.Metal, false)
+	local barrel = part(model, "BenchCylinder", Vector3.new(1.8, 1, 1), at(benchX + 1, 5.3, benchZ), rgb(176, 180, 178), Enum.Material.Metal, false)
+	barrel.Shape = Enum.PartType.Cylinder
+	barrel.CFrame = barrel.CFrame * CFrame.Angles(0, 0, math.rad(90))
+	part(model, "BenchBoxPlans", Vector3.new(2.2, 0.15, 1.6), at(benchX - 2, 3.85, benchZ - 0.2), rgb(214, 204, 168), Enum.Material.Fabric, false)
+	-- Tool wall above the bench
+	part(model, "Pegboard", Vector3.new(11, 4, 0.3), at(benchX, 6.4, DEPTH / 2 - 0.5), rgb(96, 70, 48), Enum.Material.Wood, false)
+	local toolColors = { rgb(176, 52, 40), rgb(70, 96, 128), rgb(224, 164, 58), rgb(170, 174, 170) }
+	for index = -4, 4 do
+		part(model, "Tool", Vector3.new(0.45, 2 + (index % 3) * 0.5, 0.25), at(benchX + index * 1.1, 6.4, DEPTH / 2 - 0.8),
+			toolColors[(index + 4) % #toolColors + 1], Enum.Material.Metal, false)
+	end
+	-- The prompt that opens the Workbench screen
+	local benchAnchor = part(model, "WorkbenchPromptAnchor", Vector3.new(1, 1, 1), at(benchX, 5, benchZ - 1.8), rgb(255, 255, 255), Enum.Material.SmoothPlastic, false)
+	benchAnchor.Transparency = 1
+	benchAnchor.CanQuery = false
+	local benchPrompt = Instance.new("ProximityPrompt")
+	benchPrompt.Name = "WorkbenchPrompt"
+	benchPrompt.ActionText = "Fit parts"
+	benchPrompt.ObjectText = "Workbench"
+	benchPrompt.HoldDuration = 0
+	benchPrompt.MaxActivationDistance = 12
+	benchPrompt.RequiresLineOfSight = false
+	benchPrompt.Parent = benchAnchor
+	local benchWorld = frame * Vector3.new(benchX, 0, benchZ - 2)
+	Workspace:SetAttribute("WorkbenchPosition", Vector3.new(benchWorld.X, floorY + 2, benchWorld.Z))
 
-	-- ===== Yard: picket fence with a gate gap, lamp post, mailbox, flower beds and a lean-to =====
+	-- A bike lift against the left wall
+	part(model, "LiftPlatform", Vector3.new(4.4, 1.2, 9.5), at(left + 3.4, 0.7, -0.5), rgb(60, 92, 120), Enum.Material.Metal)
+	for _, z in ipairs({ -4.5, 3.5 }) do
+		part(model, "LiftColumn", Vector3.new(0.7, 6, 0.7), at(left + 1.4, 3, z), steel, Enum.Material.Metal, false)
+	end
+	-- Shelves with crates along the left wall, behind the lift
+	for _, height in ipairs({ 2.2, 4.8, 7.4 }) do
+		part(model, "GarageShelf", Vector3.new(1.6, 0.3, 5.4), at(left + 1, height, DEPTH / 2 - 3.6), timber, Enum.Material.Wood)
+		for crate = 0, 2 do
+			local box = part(model, "GarageCrate", Vector3.new(1.2, 1.2, 1.4), at(left + 1, height + 0.75, DEPTH / 2 - 5.6 + crate * 1.7),
+				if (crate + height) % 2 == 0 then rgb(176, 138, 92) else rgb(70, 96, 128), Enum.Material.Wood, false)
+			box.CanQuery = false
+		end
+	end
+	-- Tyre stack and oil barrels by the door
+	for index = 0, 2 do
+		local tyre = part(model, "SpareTyre", Vector3.new(1, 3, 3), at(houseLeft - 2.4, 0.7 + index * 1, -DEPTH / 2 + 2.4), rgb(30, 30, 30), Enum.Material.Rubber, false)
+		tyre.Shape = Enum.PartType.Cylinder
+		tyre.CFrame = tyre.CFrame * CFrame.Angles(0, 0, math.rad(90))
+	end
+	for index, x in ipairs({ left + 2, left + 4.2 }) do
+		local drum = part(model, "OilDrum", Vector3.new(3, 2.2, 2.2), at(x, 1.6, -DEPTH / 2 + 2 + (index - 1) * 0.4), rgb(52, 92, 140), Enum.Material.Metal, false)
+		drum.Shape = Enum.PartType.Cylinder
+		drum.CFrame = drum.CFrame * CFrame.Angles(0, 0, math.rad(90))
+	end
+	-- Strip lights
+	for _, x in ipairs({ GX - 4, GX + 4 }) do
+		local tube = part(model, "GarageStripLight", Vector3.new(6, 0.3, 0.6), at(x, HEIGHT - 0.5, 0), rgb(236, 240, 226), Enum.Material.Neon, false)
+		local tubeLight = Instance.new("PointLight")
+		tubeLight.Range = 30
+		tubeLight.Brightness = 1.3
+		tubeLight.Color = rgb(236, 240, 226)
+		tubeLight.Shadows = false
+		tubeLight.Parent = tube
+	end
+	-- A ramp from the garage floor down to the ground outside, so bikes can ride out
+	local apronStart = frame * Vector3.new(GX, 0, -DEPTH / 2 - 0.4)
+	local apronEnd = frame * Vector3.new(GX, 0, -DEPTH / 2 - 9)
+	local endGround = groundAt(apronEnd.X, apronEnd.Z) or floorY
+	local from = Vector3.new(apronStart.X, floorY + 0.05, apronStart.Z)
+	local to = Vector3.new(apronEnd.X, endGround + 0.05, apronEnd.Z)
+	part(model, "GarageApron", Vector3.new(GARAGE_DOOR, 0.5, (to - from).Magnitude + 0.4),
+		CFrame.lookAt((from + to) / 2 - Vector3.new(0, 0.25, 0), to - Vector3.new(0, 0.25, 0)), rgb(122, 120, 112), Enum.Material.Concrete)
+
+	-- ===== Yard: picket fence with a wide opening, lamp post, mailbox, flower beds =====
 	local function onGround(x: number, z: number): Vector3
 		local world = frame * Vector3.new(x, 0, z)
 		return Vector3.new(world.X, groundAt(world.X, world.Z) or floorY, world.Z)
@@ -182,7 +346,7 @@ function SpawnHouse.build(parent: Instance, center: Vector3, toRoad: Vector3): b
 		local base = onGround(x, z)
 		return part(model, name, size, CFrame.new(base + Vector3.new(0, lift + size.Y / 2, 0)) * frame.Rotation, color, material, collide)
 	end
-	local YARD_X, YARD_FRONT, YARD_BACK = WIDTH / 2 + 14, -31, DEPTH / 2 + 8
+	local YARD_X, YARD_FRONT, YARD_BACK = TOTAL_WIDTH / 2 + 14, -(DEPTH / 2 + 24), DEPTH / 2 + 8
 	local function fence(ax: number, az: number, bx: number, bz: number)
 		local length = math.sqrt((bx - ax) ^ 2 + (bz - az) ^ 2)
 		local count = math.max(1, math.floor(length / 3))
@@ -197,16 +361,17 @@ function SpawnHouse.build(parent: Instance, center: Vector3, toRoad: Vector3): b
 				CFrame.lookAt(mid + Vector3.new(0, lift + 0.2, 0), mid + Vector3.new(0, lift + 0.2, 0) + direction), rgb(176, 138, 92), Enum.Material.Wood, false)
 		end
 	end
-	local gate = 7 -- half-width of the opening in the front fence
-	fence(-YARD_X, YARD_FRONT, -gate, YARD_FRONT)
-	fence(gate, YARD_FRONT, YARD_X, YARD_FRONT)
+	-- The opening in the front fence spans the garage door and the front door.
+	local gateLeft, gateRight = GX - GARAGE_DOOR / 2 - 3, HX + DOOR / 2 + 4
+	fence(-YARD_X, YARD_FRONT, gateLeft, YARD_FRONT)
+	fence(gateRight, YARD_FRONT, YARD_X, YARD_FRONT)
 	fence(-YARD_X, YARD_FRONT, -YARD_X, YARD_BACK)
 	fence(YARD_X, YARD_FRONT, YARD_X, YARD_BACK)
 	fence(-YARD_X, YARD_BACK, YARD_X, YARD_BACK)
 
 	-- Lamp post at the gate
-	yardPart("LampPost", Vector3.new(0.5, 11, 0.5), gate + 1.5, YARD_FRONT, 0, steel, Enum.Material.Metal)
-	local lampHead = yardPart("LampHead", Vector3.new(1.4, 1.4, 1.4), gate + 1.5, YARD_FRONT, 11, rgb(255, 224, 160), Enum.Material.Neon, false)
+	yardPart("LampPost", Vector3.new(0.5, 11, 0.5), gateRight + 1.5, YARD_FRONT, 0, steel, Enum.Material.Metal)
+	local lampHead = yardPart("LampHead", Vector3.new(1.4, 1.4, 1.4), gateRight + 1.5, YARD_FRONT, 11, rgb(255, 224, 160), Enum.Material.Neon, false)
 	local lampLight = Instance.new("PointLight")
 	lampLight.Range = 36
 	lampLight.Brightness = 1.4
@@ -215,12 +380,12 @@ function SpawnHouse.build(parent: Instance, center: Vector3, toRoad: Vector3): b
 	lampLight.Parent = lampHead
 
 	-- Mailbox
-	yardPart("MailboxPost", Vector3.new(0.4, 3.2, 0.4), -gate - 2, YARD_FRONT, 0, timber, Enum.Material.Wood, false)
-	yardPart("Mailbox", Vector3.new(1.6, 1, 1), -gate - 2, YARD_FRONT, 3.2, rgb(52, 92, 140), Enum.Material.Metal, false)
+	yardPart("MailboxPost", Vector3.new(0.4, 3.2, 0.4), gateLeft - 2, YARD_FRONT, 0, timber, Enum.Material.Wood, false)
+	yardPart("Mailbox", Vector3.new(1.6, 1, 1), gateLeft - 2, YARD_FRONT, 3.2, rgb(52, 92, 140), Enum.Material.Metal, false)
 
-	-- Flower beds either side of the door, and a stone path from the gate to the step
+	-- Flower beds either side of the front door, and a stone path from the gate to the step
 	for _, side in ipairs({ -1, 1 }) do
-		local x = side * (DOOR / 2 + 5)
+		local x = HX + side * (DOOR / 2 + 5)
 		yardPart("FlowerBed", Vector3.new(7, 0.8, 2.4), x, -DEPTH / 2 - 2.4, 0, rgb(86, 58, 40), Enum.Material.Ground, false)
 		for index = -2, 2 do
 			local bloom = yardPart("Flower", Vector3.new(0.7, 0.7, 0.7), x + index * 1.3, -DEPTH / 2 - 2.4, 0.8,
@@ -229,21 +394,11 @@ function SpawnHouse.build(parent: Instance, center: Vector3, toRoad: Vector3): b
 		end
 	end
 	for step = 0, 4 do
-		yardPart("PathStone", Vector3.new(3.4, 0.25, 3), 0, -DEPTH / 2 - 3.5 - step * 3.6, 0, stone, Enum.Material.Cobblestone, false)
+		yardPart("PathStone", Vector3.new(3.4, 0.25, 3), HX, -DEPTH / 2 - 3.5 - step * 3.6, 0, stone, Enum.Material.Cobblestone, false)
 	end
-
-	-- Lean-to garage for bikes against the left wall: posts, a sloped roof and a workbench
-	local leanX = -WIDTH / 2 - 5
-	for _, z in ipairs({ -DEPTH / 2 + 1, DEPTH / 2 - 1 }) do
-		part(model, "LeanToPost", Vector3.new(0.7, 8, 0.7), at(leanX - 4, 4, z), timber, Enum.Material.Wood)
-	end
-	part(model, "LeanToRoof", Vector3.new(9.5, 0.5, DEPTH), at(leanX, 8.4, 0) * CFrame.Angles(0, 0, math.rad(-8)), roofColor, Enum.Material.Slate, false)
-	part(model, "LeanToFloor", Vector3.new(8, 0.2, DEPTH - 1), at(leanX, 0.1, 0), rgb(120, 118, 110), Enum.Material.Concrete)
-	part(model, "Workbench", Vector3.new(2, 0.4, 6), at(leanX - 3, 3, 0), timber, Enum.Material.Wood)
-	part(model, "ToolBoard", Vector3.new(0.3, 3.4, 6), at(-WIDTH / 2 - 0.5, 5.5, 0), rgb(96, 70, 48), Enum.Material.Wood, false)
 
 	-- Porch lamp over the door
-	local porch = part(model, "PorchLamp", Vector3.new(0.8, 0.8, 0.8), at(DOOR / 2 + 1.2, DOOR_HEIGHT, -DEPTH / 2 - 0.6), rgb(255, 224, 160), Enum.Material.Neon, false)
+	local porch = part(model, "PorchLamp", Vector3.new(0.8, 0.8, 0.8), at(HX + DOOR / 2 + 1.2, DOOR_HEIGHT, -DEPTH / 2 - 0.6), rgb(255, 224, 160), Enum.Material.Neon, false)
 	local porchLight = Instance.new("PointLight")
 	porchLight.Range = 20
 	porchLight.Brightness = 1.1

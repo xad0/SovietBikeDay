@@ -18,6 +18,7 @@ type Profile = {
 	vehicles: { [string]: Tuning },
 	owned: { [string]: boolean }, -- vehicles bought with rubles
 	condition: { [string]: number }, -- engine health per vehicle, 0-100
+	stock: { [string]: { [string]: number } }, -- parts bought but not yet fitted: vehicle id -> upgrade id -> count
 	loaded: boolean,
 	dirty: boolean,
 }
@@ -36,6 +37,7 @@ local function publish(player: Player, profile: Profile)
 	player:SetAttribute("Upgrades", HttpService:JSONEncode(profile.vehicles))
 	player:SetAttribute("Owned", HttpService:JSONEncode(profile.owned))
 	player:SetAttribute("Condition", HttpService:JSONEncode(profile.condition))
+	player:SetAttribute("Stock", HttpService:JSONEncode(profile.stock))
 	player:SetAttribute("Earned", profile.earned)
 	player:SetAttribute("Rank", Unlocks.rank(profile.earned))
 end
@@ -67,7 +69,7 @@ end
 
 local function load(player: Player)
 	local profile: Profile = {
-		rubles = Upgrades.startingRubles, earned = 0, vehicles = {}, owned = {}, condition = {}, loaded = false, dirty = false,
+		rubles = Upgrades.startingRubles, earned = 0, vehicles = {}, owned = {}, condition = {}, stock = {}, loaded = false, dirty = false,
 	}
 	local saved: any = nil
 	local ok = store ~= nil and retry(function()
@@ -85,6 +87,7 @@ local function load(player: Player)
 			profile.earned = tonumber(saved.earned) or 0
 			profile.owned = if type(saved.owned) == "table" then saved.owned else {}
 			profile.condition = if type(saved.condition) == "table" then saved.condition else {}
+			profile.stock = if type(saved.stock) == "table" then saved.stock else {}
 		end
 	end
 	profiles[player] = profile
@@ -101,7 +104,7 @@ local function save(player: Player)
 		(store :: DataStore):UpdateAsync(tostring(player.UserId), function()
 			return {
 				rubles = profile.rubles, earned = profile.earned, vehicles = profile.vehicles,
-				owned = profile.owned, condition = profile.condition,
+				owned = profile.owned, condition = profile.condition, stock = profile.stock,
 			}
 		end)
 	end)
@@ -254,6 +257,22 @@ function Progression.repair(player: Player, vehicleId: string, category: string)
 	return true, `Engine rebuilt for {price} rubles.`
 end
 
+-- Levels of an upgrade the player has paid for: fitted plus waiting in the bag.
+local function bagged(profile: Profile, vehicleId: string, upgradeId: string): number
+	local stock = profile.stock[vehicleId]
+	return if stock then stock[upgradeId] or 0 else 0
+end
+
+-- Fitted levels plus bagged ones, so the next purchase is priced and gated on what is already paid for.
+local function paidLevels(profile: Profile, vehicleId: string): Tuning
+	local levels = table.clone(profile.vehicles[vehicleId] or {})
+	for upgradeId, count in pairs(profile.stock[vehicleId] or {}) do
+		levels[upgradeId] = (levels[upgradeId] or 0) + count
+	end
+	return levels
+end
+
+-- Buying puts the part in the bag; it only works on the bike once it is fitted at the workbench.
 function Progression.buy(player: Player, vehicleId: string, category: string, upgradeId: any): (boolean, string)
 	local profile = profiles[player]
 	local upgrade = Upgrades.find(upgradeId)
@@ -263,13 +282,13 @@ function Progression.buy(player: Player, vehicleId: string, category: string, up
 	if not Progression.canUse(player, vehicleId) then
 		return false, "Unlock this vehicle first."
 	end
-	local tuning = profile.vehicles[vehicleId] or {}
-	local current = tuning[upgrade.id] or 0
+	local levels = paidLevels(profile, vehicleId)
+	local current = levels[upgrade.id] or 0
 	local price = Upgrades.price(upgrade, category, current)
 	if not price then
 		return false, "Already fully upgraded."
 	end
-	local blocked = Upgrades.blocked(upgrade, tuning)
+	local blocked = Upgrades.blocked(upgrade, levels)
 	if blocked then
 		return false, blocked
 	end
@@ -277,11 +296,44 @@ function Progression.buy(player: Player, vehicleId: string, category: string, up
 		return false, `You need {price - profile.rubles} more rubles. Go for a ride!`
 	end
 	profile.rubles -= price
-	tuning[upgrade.id] = current + 1
+	local stock = profile.stock[vehicleId] or {}
+	stock[upgrade.id] = (stock[upgrade.id] or 0) + 1
+	profile.stock[vehicleId] = stock
+	profile.dirty = true
+	publish(player, profile)
+	return true, `{upgrade.name} level {current + 1} bought. Fit it at the workbench in your garage.`
+end
+
+-- Fits one bagged part. The caller checks that the player is at the workbench.
+function Progression.install(player: Player, vehicleId: string, upgradeId: any): (boolean, string)
+	local profile = profiles[player]
+	local upgrade = Upgrades.find(upgradeId)
+	if not profile or not upgrade then
+		return false, "Your garage is still loading."
+	end
+	if not Progression.canUse(player, vehicleId) then
+		return false, "Unlock this vehicle first."
+	end
+	if bagged(profile, vehicleId, upgrade.id) < 1 then
+		return false, `You have no {upgrade.name} to fit. Buy one at the parts shop.`
+	end
+	local tuning = profile.vehicles[vehicleId] or {}
+	local blocked = Upgrades.blocked(upgrade, tuning)
+	if blocked then
+		return false, blocked
+	end
+	local stock = profile.stock[vehicleId] :: { [string]: number }
+	local left = stock[upgrade.id] - 1
+	stock[upgrade.id] = if left > 0 then left else nil
+	if next(stock) == nil then
+		profile.stock[vehicleId] = nil
+	end
+	local level = (tuning[upgrade.id] or 0) + 1
+	tuning[upgrade.id] = level
 	profile.vehicles[vehicleId] = tuning
 	profile.dirty = true
 	publish(player, profile)
-	return true, `{upgrade.name} level {current + 1} fitted.`
+	return true, `{upgrade.name} level {level} fitted.`
 end
 
 function Progression.start()
