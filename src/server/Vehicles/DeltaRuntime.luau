@@ -11,8 +11,11 @@ local Workspace = game:GetService("Workspace")
 
 local Drivetrain = require(ReplicatedStorage.Shared.Simulation.Drivetrain)
 local Suspension = require(ReplicatedStorage.Shared.Simulation.Suspension)
+local Upgrades = require(ReplicatedStorage.Shared.Progression.Upgrades)
 local VehicleRoster = require(ReplicatedStorage.Shared.VehicleDefinitions.VehicleRoster)
 
+local BikeControls = require(script.Parent.BikeControls)
+local PartModels = require(script.Parent.PartModels)
 local VehicleDetails = require(script.Parent.VehicleDetails)
 local Progression = require(script.Parent.Parent.Progression)
 
@@ -154,6 +157,10 @@ local function makeJoint(name: string, part0: BasePart, part1: BasePart): Motor6
 	joint.Parent = part0
 	return joint
 end
+
+-- Each bike's physical controls, and what happens when someone clicks them (set by driveVehicle).
+local controlsOf: { [Model]: BikeControls.Controls } = {}
+local operatorOf: { [Model]: (Player, string) -> () } = {}
 
 local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFrame): Model
 	buildScale = spec.scale
@@ -777,6 +784,13 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 		end,
 	}, spec, model, seat)
 
+	controlsOf[model] = BikeControls.build(model, spec, root, steeringHead, function(player, action)
+		local operate = operatorOf[model]
+		if operate then
+			operate(player, action)
+		end
+	end)
+
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "MountVehicle"
 	prompt.ActionText = "Mount"
@@ -848,6 +862,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		tuning = if type(encoded) == "string" then HttpService:JSONDecode(encoded) else {}
 	end
 	readTuning()
+	PartModels.apply(vehicle, spec, tuning)
 	-- Short messages for the dashboard ("Stalled!", air-time bonus and so on).
 	local noticeCount = 0
 	local function notify(text: string)
@@ -921,6 +936,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			powerHp = spec.powerHp, massKg = spec.massKg, strokes = if spec.engine == "boxer" then 4 else 2,
 			wheelRadiusM = wheelRadiusStuds * metersPerStud, topSpeeds = spec.topSpeeds, pedals = spec.pedals,
 			centrifugal = centrifugal,
+			kitSizes = Upgrades.kitSizes(spec.id, spec.category, spec.displacementCc), displacementCc = spec.displacementCc,
 		}, tuning)
 	end
 	local drivetrain = buildDrivetrain()
@@ -930,6 +946,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 	;(connections :: any)[#connections + 1] = vehicle:GetAttributeChangedSignal("Tuning"):Connect(function()
 		local wasRunning = drivetrain.isRunning()
 		readTuning()
+		PartModels.apply(vehicle, spec, tuning)
 		drivetrain = buildDrivetrain()
 		setup = buildSetup()
 		if wasRunning then
@@ -964,10 +981,15 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		lastSwitch[player] = nil
 	end)
 
-	;(connections :: any)[#connections + 1] = controlRemote.OnServerEvent:Connect(function(player, action, value)
-		local character = player.Character
-		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-		if not humanoid or seat.Occupant ~= humanoid then return end
+		-- Rigs with a starter button have an electric starter; everything else is started with the kick lever.
+	local controls = controlsOf[vehicle]
+	local electricStart = spec.sidecar
+	local kickedStart = false
+	local kickCatches = true
+	local unattendedFor = 0
+
+	-- The switches, the starter and the kick lever. Keys and clicks on the bike's own controls both end up here.
+	local function operate(player: Player, action: string)
 		-- Switches are debounced so a held or spammed key cannot flood the notices.
 		if action == "ignition" or action == "fuel" or action == "choke" then
 			local now = os.clock()
@@ -988,14 +1010,20 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			local on = vehicle:GetAttribute("Choke") ~= true
 			vehicle:SetAttribute("Choke", on)
 			notify(if on then "Choke pulled out." else "Choke pushed in.")
-		elseif action == "engine" then
+		elseif action == "engine" or action == "kick" then
+			-- F stops a running engine; with the engine off it starts it (kick on bikes with no starter).
+			local kick = action == "kick" or not electricStart
 			if drivetrain.isRunning() then
-				drivetrain.stop()
-				crankingUntil = 0
-				lastRunning = false
-				vehicle:SetAttribute("Stalled", false)
+				if action == "engine" then
+					drivetrain.stop()
+					crankingUntil = 0
+					lastRunning = false
+					vehicle:SetAttribute("Stalled", false)
+				else
+					notify("The engine is already running.")
+				end
 			elseif vehicle:GetAttribute("Ignition") ~= true then
-				notify("Ignition is off. Press I first.")
+				notify("Ignition is off. Turn the key (I) first.")
 			elseif health <= 0 then
 				notify("Engine wrecked. Rebuild it in the garage (M).")
 			elseif drivetrain.isSeized() then
@@ -1005,12 +1033,47 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			elseif os.clock() < crankingUntil then
 				return
 			else
-				-- The starter turns the engine over for a moment first; a cold engine takes longer.
+				-- A cold engine takes longer to turn over.
 				local cold = math.clamp((90 - lastTemperature) / 70, 0, 1)
-				crankingUntil = os.clock() + 0.5 + 0.9 * cold
+				kickedStart = kick
+				if kick then
+					crankingUntil = os.clock() + 0.45 + 0.25 * cold
+					-- A good ignition and a sound engine catch more often.
+					kickCatches = math.random() < math.clamp(Upgrades.kickChance(tuning) * (0.6 + 0.4 * health / 100), 0.3, 0.97)
+					if controls then
+						controls.kick()
+					end
+				else
+					crankingUntil = os.clock() + 0.5 + 0.9 * cold
+				end
 				vehicle:SetAttribute("Cranking", true)
 			end
 			vehicle:SetAttribute("EngineRunning", drivetrain.isRunning())
+		end
+	end
+	operatorOf[vehicle] = function(player, action)
+		-- Clicks on the bike's own controls: from the saddle, or standing close beside it.
+		local character = player.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		local playerRoot = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not humanoid or humanoid.Health <= 0 or not playerRoot then
+			return
+		end
+		if seat.Occupant ~= nil and seat.Occupant ~= humanoid then
+			return
+		end
+		if (playerRoot.Position - root.Position).Magnitude > 14 * spec.scale then
+			return
+		end
+		operate(player, action)
+	end
+
+	;(connections :: any)[#connections + 1] = controlRemote.OnServerEvent:Connect(function(player, action, value)
+		local character = player.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if not humanoid or seat.Occupant ~= humanoid then return end
+		if action == "ignition" or action == "fuel" or action == "choke" or action == "engine" or action == "kick" then
+			operate(player, action)
 		elseif action == "input" and typeof(value) == "table" then
 			local now = os.clock()
 			if now - (lastCommand[player] or 0) < 1 / 60 then return end
@@ -1148,7 +1211,9 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		if crankingUntil > 0 and os.clock() >= crankingUntil then
 			crankingUntil = 0
 			vehicle:SetAttribute("Cranking", false)
-			if not occupant then
+			local kicked = kickedStart
+			kickedStart = false
+			if not occupant and not kicked then
 				-- The rider left while the starter was turning.
 			elseif gear ~= 0 and not centrifugal and not automatic and not input.clutch then
 				notify("Not started: you were in gear without the clutch. Pull the clutch (Shift) or select neutral.")
@@ -1158,6 +1223,8 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 				notify("Cold engine, it will not catch. Pull the choke (C) and try again.")
 			elseif lastTemperature >= 45 and vehicle:GetAttribute("Choke") == true then
 				notify("Flooded: the engine is warm and the choke is out. Push it in (C) and try again.")
+			elseif kicked and not kickCatches then
+				notify("The kick did not catch. Try again.")
 			elseif drivetrain.start() then
 				lastRunning = true
 				richTime = 0
@@ -1217,6 +1284,15 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			drivetrain.stop()
 		elseif gear == 0 or not drivetrain.isRunning() then
 			rolledAbove = false
+		end
+		-- An engine left running with nobody on the bike dies after a while.
+		if not occupant and drivetrain.isRunning() then
+			unattendedFor += deltaTime
+			if unattendedFor > 25 then
+				drivetrain.stop()
+			end
+		else
+			unattendedFor = 0
 		end
 		-- Ignition and fuel keep the engine alive. A shut tap leaves a few seconds of fuel in the carburettor.
 		local choked = vehicle:GetAttribute("Choke") == true and lastTemperature > 70
@@ -1518,6 +1594,8 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 	end)
 
 	vehicle.Destroying:Once(function()
+		operatorOf[vehicle] = nil
+		controlsOf[vehicle] = nil
 		for _, connection in ipairs(connections) do
 			connection:Disconnect()
 		end
@@ -1683,13 +1761,13 @@ function DeltaRuntime.start()
 	local controlRemote = getRemote(remotes, "DeltaControl")
 	local garageRemote = getRemote(remotes, "Garage")
 
-	garageRemote.OnServerEvent:Connect(function(player, action, id, upgradeId)
+	garageRemote.OnServerEvent:Connect(function(player, action, id, upgradeId, tier)
 		if action == "buy" then
 			local spec = findSpec(id)
 			if not spec then
 				return
 			end
-			local ok, message = Progression.buy(player, spec.id, spec.category, upgradeId)
+			local ok, message = Progression.buy(player, spec.id, spec.category, upgradeId, tier)
 			local vehicle = owned[player]
 			if ok and vehicle and vehicle:GetAttribute("VehicleId") == spec.id then
 				vehicle:SetAttribute("Tuning", HttpService:JSONEncode(Progression.tuning(player, spec.id)))
@@ -1714,7 +1792,7 @@ function DeltaRuntime.start()
 					return
 				end
 			end
-			local ok, message = Progression.install(player, spec.id, upgradeId)
+			local ok, message = Progression.install(player, spec.id, spec.category, upgradeId, tier)
 			local vehicle = owned[player]
 			if ok and vehicle and vehicle:GetAttribute("VehicleId") == spec.id then
 				vehicle:SetAttribute("Tuning", HttpService:JSONEncode(Progression.tuning(player, spec.id)))

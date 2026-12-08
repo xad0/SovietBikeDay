@@ -82,6 +82,8 @@ local function handleAction(actionName: string, inputState: Enum.UserInputState)
 		controlRemote:FireServer("fuel")
 	elseif actionName == "DeltaChoke" then
 		controlRemote:FireServer("choke")
+	elseif actionName == "DeltaKick" then
+		controlRemote:FireServer("kick")
 	elseif actionName == "DeltaDismount" then
 		controlRemote:FireServer("dismount")
 	elseif actionName == "DeltaShiftUp" then
@@ -102,7 +104,7 @@ local function unbindControls()
 	for _, actionName in ipairs({
 		"DeltaAuto", "DeltaEngine", "DeltaDismount", "DeltaShiftUp", "DeltaShiftDown",
 		"DeltaThrottle", "DeltaBrake", "DeltaSteerLeft", "DeltaSteerRight", "DeltaClutch", "DeltaWheelie",
-		"DeltaIgnition", "DeltaFuel", "DeltaChoke",
+		"DeltaIgnition", "DeltaFuel", "DeltaChoke", "DeltaKick",
 	}) do
 		ContextActionService:UnbindAction(actionName)
 	end
@@ -130,6 +132,7 @@ local function updateSeat()
 		ContextActionService:BindAction("DeltaIgnition", handleAction, false, Enum.KeyCode.I)
 		ContextActionService:BindAction("DeltaFuel", handleAction, false, Enum.KeyCode.T)
 		ContextActionService:BindAction("DeltaChoke", handleAction, false, Enum.KeyCode.C)
+		ContextActionService:BindAction("DeltaKick", handleAction, false, Enum.KeyCode.K)
 		ContextActionService:BindAction("DeltaDismount", handleAction, false, Enum.KeyCode.Space)
 		ContextActionService:BindAction("DeltaShiftUp", handleAction, false, Enum.KeyCode.E)
 		ContextActionService:BindAction("DeltaShiftDown", handleAction, false, Enum.KeyCode.Q)

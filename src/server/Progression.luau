@@ -18,7 +18,7 @@ type Profile = {
 	vehicles: { [string]: Tuning },
 	owned: { [string]: boolean }, -- vehicles bought with rubles
 	condition: { [string]: number }, -- engine health per vehicle, 0-100
-	stock: { [string]: { [string]: number } }, -- parts bought but not yet fitted: vehicle id -> upgrade id -> count
+	stock: { [string]: { [string]: number } }, -- parts bought but not yet fitted: vehicle id -> "slot:part number" -> 1
 	loaded: boolean,
 	dirty: boolean,
 }
@@ -67,6 +67,34 @@ local function retry(action: () -> ()): boolean
 	return false
 end
 
+-- Older saves counted upgrade levels. Parts are now named by slot and number, so convert:
+-- "engine" became the cylinder slot, and each bagged level becomes the part of that number.
+local function migrate(profile: Profile)
+	for _, tuning in pairs(profile.vehicles) do
+		if tuning.engine ~= nil then
+			tuning.cylinder = tuning.engine
+			tuning.engine = nil
+		end
+	end
+	for vehicleId, bag in pairs(profile.stock) do
+		local converted: { [string]: number } = {}
+		for key, count in pairs(bag) do
+			if string.find(key, ":", 1, true) then
+				converted[key] = 1
+			else
+				local slotId = if key == "engine" then "cylinder" else key
+				local fitted = (profile.vehicles[vehicleId] or {})[slotId] or 0
+				for offset = 1, math.max(1, math.floor(tonumber(count) or 1)) do
+					if Upgrades.find(slotId) and fitted + offset <= 3 then
+						converted[Upgrades.bagKey(slotId, fitted + offset)] = 1
+					end
+				end
+			end
+		end
+		profile.stock[vehicleId] = if next(converted) then converted else nil
+	end
+end
+
 local function load(player: Player)
 	local profile: Profile = {
 		rubles = Upgrades.startingRubles, earned = 0, vehicles = {}, owned = {}, condition = {}, stock = {}, loaded = false, dirty = false,
@@ -88,6 +116,7 @@ local function load(player: Player)
 			profile.owned = if type(saved.owned) == "table" then saved.owned else {}
 			profile.condition = if type(saved.condition) == "table" then saved.condition else {}
 			profile.stock = if type(saved.stock) == "table" then saved.stock else {}
+			migrate(profile)
 		end
 	end
 	profiles[player] = profile
@@ -257,38 +286,55 @@ function Progression.repair(player: Player, vehicleId: string, category: string)
 	return true, `Engine rebuilt for {price} rubles.`
 end
 
--- Levels of an upgrade the player has paid for: fitted plus waiting in the bag.
-local function bagged(profile: Profile, vehicleId: string, upgradeId: string): number
-	local stock = profile.stock[vehicleId]
-	return if stock then stock[upgradeId] or 0 else 0
-end
-
--- Fitted levels plus bagged ones, so the next purchase is priced and gated on what is already paid for.
+-- Highest part number of each slot the player has paid for: fitted or waiting in the bag.
 local function paidLevels(profile: Profile, vehicleId: string): Tuning
 	local levels = table.clone(profile.vehicles[vehicleId] or {})
-	for upgradeId, count in pairs(profile.stock[vehicleId] or {}) do
-		levels[upgradeId] = (levels[upgradeId] or 0) + count
+	for key in pairs(profile.stock[vehicleId] or {}) do
+		local slotId, tier = Upgrades.parseBagKey(key)
+		if slotId and tier and tier > (levels[slotId] or 0) then
+			levels[slotId] = tier
+		end
 	end
 	return levels
 end
 
+local function validTier(slot: Upgrades.Slot, tier: any): number?
+	local number = tonumber(tier)
+	if not number or number ~= number or number % 1 ~= 0 or number < 1 or number > Upgrades.maxTier(slot) then
+		return nil
+	end
+	return number
+end
+
 -- Buying puts the part in the bag; it only works on the bike once it is fitted at the workbench.
-function Progression.buy(player: Player, vehicleId: string, category: string, upgradeId: any): (boolean, string)
+-- Any part better than the fitted one may be bought straight away.
+function Progression.buy(player: Player, vehicleId: string, category: string, slotId: any, tierValue: any): (boolean, string)
 	local profile = profiles[player]
-	local upgrade = Upgrades.find(upgradeId)
-	if not profile or not upgrade then
+	local slot = Upgrades.find(slotId)
+	if not profile or not slot then
 		return false, "Your garage is still loading."
+	end
+	local tier = validTier(slot, tierValue)
+	if not tier then
+		return false, "There is no such part."
 	end
 	if not Progression.canUse(player, vehicleId) then
 		return false, "Unlock this vehicle first."
 	end
-	local levels = paidLevels(profile, vehicleId)
-	local current = levels[upgrade.id] or 0
-	local price = Upgrades.price(upgrade, category, current)
-	if not price then
-		return false, "Already fully upgraded."
+	local fitted = (profile.vehicles[vehicleId] or {})[slot.id] or 0
+	if tier <= fitted then
+		return false, "Your bike already has a part this good or better."
 	end
-	local blocked = Upgrades.blocked(upgrade, levels)
+	local key = Upgrades.bagKey(slot.id, tier)
+	local bag = profile.stock[vehicleId] or {}
+	if bag[key] then
+		return false, "That part is already in your bag. Fit it at the workbench."
+	end
+	local price = Upgrades.price(slot, category, tier)
+	if not price then
+		return false, "There is no such part."
+	end
+	local blocked = Upgrades.blocked(slot, tier, paidLevels(profile, vehicleId))
 	if blocked then
 		return false, blocked
 	end
@@ -296,44 +342,55 @@ function Progression.buy(player: Player, vehicleId: string, category: string, up
 		return false, `You need {price - profile.rubles} more rubles. Go for a ride!`
 	end
 	profile.rubles -= price
-	local stock = profile.stock[vehicleId] or {}
-	stock[upgrade.id] = (stock[upgrade.id] or 0) + 1
-	profile.stock[vehicleId] = stock
+	bag[key] = 1
+	profile.stock[vehicleId] = bag
 	profile.dirty = true
 	publish(player, profile)
-	return true, `{upgrade.name} level {current + 1} bought. Fit it at the workbench in your garage.`
+	return true, "Part bought. Fit it at the workbench in your garage."
 end
 
--- Fits one bagged part. The caller checks that the player is at the workbench.
-function Progression.install(player: Player, vehicleId: string, upgradeId: any): (boolean, string)
+-- Fits one bagged part, replacing the one on the bike (which is sold back for a little).
+-- The caller checks that the player is at the workbench.
+function Progression.install(player: Player, vehicleId: string, category: string, slotId: any, tierValue: any): (boolean, string)
 	local profile = profiles[player]
-	local upgrade = Upgrades.find(upgradeId)
-	if not profile or not upgrade then
+	local slot = Upgrades.find(slotId)
+	if not profile or not slot then
 		return false, "Your garage is still loading."
+	end
+	local tier = validTier(slot, tierValue)
+	if not tier then
+		return false, "There is no such part."
 	end
 	if not Progression.canUse(player, vehicleId) then
 		return false, "Unlock this vehicle first."
 	end
-	if bagged(profile, vehicleId, upgrade.id) < 1 then
-		return false, `You have no {upgrade.name} to fit. Buy one at the parts shop.`
+	local key = Upgrades.bagKey(slot.id, tier)
+	local stock = profile.stock[vehicleId]
+	if not stock or not stock[key] then
+		return false, "You do not have that part. Buy it at the parts shop."
 	end
 	local tuning = profile.vehicles[vehicleId] or {}
-	local blocked = Upgrades.blocked(upgrade, tuning)
+	local old = tuning[slot.id] or 0
+	if tier <= old then
+		return false, "Your bike already has a part this good or better."
+	end
+	local blocked = Upgrades.blocked(slot, tier, tuning)
 	if blocked then
 		return false, blocked
 	end
-	local stock = profile.stock[vehicleId] :: { [string]: number }
-	local left = stock[upgrade.id] - 1
-	stock[upgrade.id] = if left > 0 then left else nil
+	stock[key] = nil
 	if next(stock) == nil then
 		profile.stock[vehicleId] = nil
 	end
-	local level = (tuning[upgrade.id] or 0) + 1
-	tuning[upgrade.id] = level
+	tuning[slot.id] = tier
 	profile.vehicles[vehicleId] = tuning
+	local refund = if old > 0 then Upgrades.sellBack(slot, category, old) else 0
+	if refund > 0 then
+		profile.rubles += refund
+	end
 	profile.dirty = true
 	publish(player, profile)
-	return true, `{upgrade.name} level {level} fitted.`
+	return true, if refund > 0 then `Part fitted. The old one sold for {refund} rubles.` else "Part fitted."
 end
 
 function Progression.start()

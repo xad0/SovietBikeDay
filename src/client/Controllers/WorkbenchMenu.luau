@@ -59,33 +59,35 @@ function WorkbenchMenu.start(openShop: (any?) -> ())
 	}, window)
 
 	local state: { selected: any } = { selected = nil }
-	local rows: { { upgrade: any, pips: TextLabel, info: TextLabel, fit: TextButton } } = {}
-	for index, upgrade in ipairs(Upgrades.list) do
+	-- One row per part type: what is on the bike now, and the best part waiting in your bag.
+	local rows: { { slot: any, fitted: TextLabel, info: TextLabel, fit: TextButton, tier: number } } = {}
+	for index, slot in ipairs(Upgrades.list) do
 		local row = Theme.panelFrame({
-			Position = UDim2.fromOffset(216, 86 + (index - 1) * 42), Size = UDim2.fromOffset(490, 38),
+			Position = UDim2.fromOffset(216, 86 + (index - 1) * 35), Size = UDim2.fromOffset(490, 32),
 			BackgroundColor3 = Theme.raised,
 		}, window)
 		Theme.text({
-			Position = UDim2.fromOffset(12, 3), Size = UDim2.fromOffset(190, 16), Text = upgrade.name, TextSize = 13,
+			Position = UDim2.fromOffset(10, 2), Size = UDim2.fromOffset(110, 14), Text = slot.name, TextSize = 12,
 			Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left,
 		}, row)
-		local pips = Theme.text({
-			Position = UDim2.fromOffset(200, 3), Size = UDim2.fromOffset(60, 16), TextSize = 12,
-			TextColor3 = Theme.amber, TextXAlignment = Enum.TextXAlignment.Left,
+		local fitted = Theme.text({
+			Position = UDim2.fromOffset(10, 16), Size = UDim2.fromOffset(180, 13), TextSize = 10, TextColor3 = Theme.muted,
+			TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
 		}, row)
 		local info = Theme.text({
-			Position = UDim2.fromOffset(12, 20), Size = UDim2.fromOffset(330, 15), TextSize = 10,
-			TextColor3 = Theme.muted, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
+			Position = UDim2.fromOffset(196, 2), Size = UDim2.fromOffset(170, 28), TextSize = 10, TextColor3 = Theme.muted,
+			TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true, TextTruncate = Enum.TextTruncate.AtEnd,
 		}, row)
 		local fit = Theme.button({
-			Position = UDim2.new(1, -140, 0, 4), Size = UDim2.fromOffset(130, 30), TextSize = 12, Text = "",
+			Position = UDim2.new(1, -116, 0, 3), Size = UDim2.fromOffset(110, 26), TextSize = 11, Text = "",
 		}, row)
+		local entry = { slot = slot, fitted = fitted, info = info, fit = fit, tier = 0 }
 		fit.Activated:Connect(function()
-			if state.selected then
-				remote:FireServer("install", state.selected.id, upgrade.id)
+			if state.selected and entry.tier > 0 then
+				remote:FireServer("install", state.selected.id, slot.id, entry.tier)
 			end
 		end)
-		rows[index] = { upgrade = upgrade, pips = pips, info = info, fit = fit }
+		rows[index] = entry
 	end
 
 	local status = Theme.text({
@@ -149,18 +151,25 @@ function WorkbenchMenu.start(openShop: (any?) -> ())
 		local tuning = decode(player:GetAttribute("Upgrades"))[spec.id] or {}
 		local bag = decode(player:GetAttribute("Stock"))[spec.id] or {}
 		for _, row in ipairs(rows) do
-			local level = (tuning[row.upgrade.id] or 0) :: number
-			local waiting = (bag[row.upgrade.id] or 0) :: number
-			local max = #row.upgrade.prices
-			row.pips.Text = string.rep("■", level) .. string.rep("□", max - level)
-			if waiting <= 0 then
-				row.info.Text = "No part in your bag. Buy one at the spare parts shop."
+			local parts = Upgrades.parts(row.slot, spec.id, spec.category, spec.displacementCc)
+			local fittedTier = (tuning[row.slot.id] or 0) :: number
+			row.fitted.Text = if fittedTier > 0 then parts[fittedTier].name else "Factory part"
+			local waiting = 0
+			for key in pairs(bag) do
+				local slotId, tier = Upgrades.parseBagKey(key)
+				if slotId == row.slot.id and tier and tier > waiting then
+					waiting = tier
+				end
+			end
+			row.tier = if waiting > fittedTier then waiting else 0
+			if row.tier == 0 then
+				row.info.Text = "Nothing in your bag for this."
 				row.info.TextColor3 = Theme.muted
 				row.fit.Text = "NO PART"
 				row.fit.BackgroundColor3 = Theme.panel
 			else
-				local blocked = Upgrades.blocked(row.upgrade, tuning)
-				row.info.Text = blocked or `{waiting} in your bag. {row.upgrade.effect}`
+				local blocked = Upgrades.blocked(row.slot, row.tier, tuning)
+				row.info.Text = blocked or parts[row.tier].name
 				row.info.TextColor3 = if blocked then Theme.amber else Theme.cream
 				row.fit.Text = if blocked then "LOCKED" elseif not onLift then "NEEDS LIFT" else "FIT PART"
 				row.fit.BackgroundColor3 = if blocked or not onLift then Theme.panel else Theme.red

@@ -20,6 +20,7 @@ export type VehicleSpec = {
 	pedals: boolean,
 	chromeFenders: boolean,
 	sidecar: boolean,
+	displacementCc: number, -- factory engine size; the cylinder kits are sized from it
 }
 
 local rgb = Color3.fromRGB
@@ -35,7 +36,7 @@ local function vehicle(
 		id = id, name = name, scale = scale, category = category, paint = paint, trim = trim,
 		topSpeeds = topSpeeds, powerHp = powerHp, massKg = massKg, tank = tank,
 		engine = "single", exhausts = 1, squareLamp = false, pedals = false,
-		chromeFenders = false, sidecar = false,
+		chromeFenders = false, sidecar = false, displacementCc = 50,
 	}
 	for key, value in pairs(extra or {}) do
 		spec[key] = value
@@ -69,5 +70,14 @@ local VehicleRoster: { VehicleSpec } = {
 	vehicle("Dipper_D16", "Dipper D-16", 1.72, "Sidecars", rgb(98, 96, 58), rgb(64, 62, 38),
 		{ 34, 55, 78, 100 }, 32, 318, heavyTank, { engine = "boxer", exhausts = 2, sidecar = true }),
 }
+
+-- Factory engine sizes in cc. Everything not listed is a 50cc moped.
+local displacement: { [string]: number } = {
+	Misk_M112 = 125, Kolhoz_K3M = 175, Pish_Planeta3 = 350, Pish_Jupiter3 = 350,
+	Javo_634 = 345, Yar_Y6736 = 650, Dipper_D16 = 650,
+}
+for _, spec in ipairs(VehicleRoster) do
+	spec.displacementCc = displacement[spec.id] or 50
+end
 
 return table.freeze(VehicleRoster)

@@ -174,7 +174,7 @@ function Hud.create()
 		TextSize = 11, TextColor3 = Theme.muted, TextXAlignment = Enum.TextXAlignment.Left,
 	}, keys)
 	local lines = {
-		{ "I", "Ignition on / off" }, { "T", "Fuel tap open / shut" }, { "C", "Choke (cold starts)" },
+		{ "I", "Ignition on / off" }, { "T", "Fuel tap open / shut" }, { "C", "Choke (cold starts)" }, { "K", "Kickstarter" },
 		{ "F", "Start / stop engine" }, { "W  S", "Throttle / brake" }, { "A  D", "Steer" },
 		{ "Shift", "Clutch (hold)" }, { "E  Q", "Gear up / down (with clutch)" },
 		{ "G", "Automatic gears" }, { "X", "Wheelie (hold, with throttle)" }, { "Space", "Get off" },
@@ -291,7 +291,7 @@ function Hud.create()
 		if model:GetAttribute("EngineBraking") == true then
 			brakeTag.Text = "ENGINE BRAKING: wears the engine"
 		elseif not running and health > 0 then
-			brakeTag.Text = "START: I ignition, T fuel, C choke (cold only), neutral or clutch in, then F"
+			brakeTag.Text = "START: ignition, fuel tap, choke (cold only), neutral, then kick (K) or F. You can also click the switches on the bike."
 		else
 			brakeTag.Text = ""
 		end

@@ -1,5 +1,5 @@
 --!strict
--- The parts shop: pick one of your vehicles, see what its engine is doing and buy parts for it.
+-- The parts shop: pick one of your vehicles, pick a part type, then pick the exact part to buy.
 -- Opens from the shop building (walk up and press the prompt key) or from the garage's UPGRADE button.
 -- Parts bought here go into your bag; fit them at the workbench in your garage.
 -- The server checks prices, prerequisites and ownership; this screen only shows and asks.
@@ -52,7 +52,7 @@ function ShopMenu.start(): { open: (any?) -> () }
 	}, window)
 	Theme.make("UIListLayout", { Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder }, list)
 
-	-- Right side: the engine card, then the parts.
+	-- Right side: the engine card on top.
 	local card = Theme.panelFrame({
 		Position = UDim2.fromOffset(216, 52), Size = UDim2.fromOffset(490, 84), BackgroundColor3 = Theme.raised,
 	}, window)
@@ -61,11 +61,11 @@ function ShopMenu.start(): { open: (any?) -> () }
 		TextSize = 17, TextXAlignment = Enum.TextXAlignment.Left,
 	}, card)
 	local engineLine = Theme.text({
-		Position = UDim2.fromOffset(14, 32), Size = UDim2.fromOffset(300, 18), TextSize = 12,
+		Position = UDim2.fromOffset(14, 32), Size = UDim2.fromOffset(310, 18), TextSize = 12,
 		TextXAlignment = Enum.TextXAlignment.Left,
 	}, card)
 	local coolingLine = Theme.text({
-		Position = UDim2.fromOffset(14, 52), Size = UDim2.fromOffset(300, 18), TextSize = 12,
+		Position = UDim2.fromOffset(14, 52), Size = UDim2.fromOffset(310, 18), TextSize = 12,
 		TextColor3 = Theme.muted, TextXAlignment = Enum.TextXAlignment.Left,
 	}, card)
 	local healthText = Theme.text({
@@ -82,34 +82,51 @@ function ShopMenu.start(): { open: (any?) -> () }
 		Position = UDim2.fromOffset(330, 44), Size = UDim2.fromOffset(146, 30), TextSize = 11, BackgroundColor3 = Theme.panel, Text = "",
 	}, card)
 
-	local state: { selected: any } = { selected = nil }
-	local rows: { { upgrade: any, name: TextLabel, pips: TextLabel, info: TextLabel, buy: TextButton } } = {}
-	for index, upgrade in ipairs(Upgrades.list) do
-		local row = Theme.panelFrame({
-			Position = UDim2.fromOffset(216, 144 + (index - 1) * 41), Size = UDim2.fromOffset(490, 37),
+	-- Part types, in the middle column.
+	Theme.text({
+		Position = UDim2.fromOffset(216, 142), Size = UDim2.fromOffset(130, 14), Text = "PART TYPE", TextSize = 11,
+		TextColor3 = Theme.muted, TextXAlignment = Enum.TextXAlignment.Left,
+	}, window)
+	local slotList = Theme.make("ScrollingFrame", {
+		Position = UDim2.fromOffset(212, 160), Size = UDim2.fromOffset(150, 308), BackgroundTransparency = 1,
+		BorderSizePixel = 0, ScrollBarThickness = 4, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	}, window)
+	Theme.make("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, slotList)
+
+	local state: { selected: any, slot: any } = { selected = nil, slot = Upgrades.list[1] }
+
+	-- The three parts of the chosen type, on the right.
+	local slotTitle = Theme.text({
+		Position = UDim2.fromOffset(372, 142), Size = UDim2.fromOffset(334, 16), TextSize = 12,
+		Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left,
+	}, window)
+	local partCards: { { frame: Frame, name: TextLabel, detail: TextLabel, note: TextLabel, buy: TextButton } } = {}
+	for index = 1, 3 do
+		local frame = Theme.panelFrame({
+			Position = UDim2.fromOffset(372, 162 + (index - 1) * 102), Size = UDim2.fromOffset(334, 96),
 			BackgroundColor3 = Theme.raised,
 		}, window)
 		local name = Theme.text({
-			Position = UDim2.fromOffset(12, 3), Size = UDim2.fromOffset(190, 16), Text = upgrade.name, TextSize = 13,
-			Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left,
-		}, row)
-		local pips = Theme.text({
-			Position = UDim2.fromOffset(200, 3), Size = UDim2.fromOffset(60, 16), TextSize = 12,
-			TextColor3 = Theme.amber, TextXAlignment = Enum.TextXAlignment.Left,
-		}, row)
-		local info = Theme.text({
-			Position = UDim2.fromOffset(12, 19), Size = UDim2.fromOffset(330, 15), TextSize = 10,
-			TextColor3 = Theme.muted, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
-		}, row)
+			Position = UDim2.fromOffset(12, 8), Size = UDim2.fromOffset(310, 20), Font = Enum.Font.GothamBold, TextSize = 14,
+			TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
+		}, frame)
+		local detail = Theme.text({
+			Position = UDim2.fromOffset(12, 30), Size = UDim2.fromOffset(310, 16), TextSize = 11, TextColor3 = Theme.cream,
+			TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
+		}, frame)
+		local note = Theme.text({
+			Position = UDim2.fromOffset(12, 48), Size = UDim2.fromOffset(310, 14), TextSize = 10, TextColor3 = Theme.muted,
+			TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
+		}, frame)
 		local buy = Theme.button({
-			Position = UDim2.new(1, -140, 0, 4), Size = UDim2.fromOffset(130, 29), TextSize = 12, Text = "",
-		}, row)
+			Position = UDim2.fromOffset(12, 64), Size = UDim2.fromOffset(310, 26), TextSize = 12, Text = "",
+		}, frame)
 		buy.Activated:Connect(function()
-			if state.selected then
-				remote:FireServer("buy", state.selected.id, upgrade.id)
+			if state.selected and state.slot then
+				remote:FireServer("buy", state.selected.id, state.slot.id, index)
 			end
 		end)
-		rows[index] = { upgrade = upgrade, name = name, pips = pips, info = info, buy = buy }
+		partCards[index] = { frame = frame, name = name, detail = detail, note = note, buy = buy }
 	end
 
 	local status = Theme.text({
@@ -117,12 +134,27 @@ function ShopMenu.start(): { open: (any?) -> () }
 		TextColor3 = Theme.cream, TextXAlignment = Enum.TextXAlignment.Left,
 	}, window)
 
+	local slotButtons: { { slot: any, button: TextButton, fitted: TextLabel } } = {}
 	local vehicleButtons: { { spec: any, button: TextButton } } = {}
 	local refresh: () -> ()
 
-	local function select(spec: any)
-		state.selected = spec
-		refresh()
+	for index, slot in ipairs(Upgrades.list) do
+		local button = Theme.button({
+			Size = UDim2.fromOffset(146, 40), LayoutOrder = index, Text = "",
+		}, slotList)
+		Theme.text({
+			Position = UDim2.fromOffset(8, 3), Size = UDim2.fromOffset(132, 16), Text = slot.name, TextSize = 12,
+			Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left,
+		}, button)
+		local fitted = Theme.text({
+			Position = UDim2.fromOffset(8, 21), Size = UDim2.fromOffset(132, 14), TextSize = 9, TextColor3 = Theme.muted,
+			TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
+		}, button)
+		button.Activated:Connect(function()
+			state.slot = slot
+			refresh()
+		end)
+		slotButtons[index] = { slot = slot, button = button, fitted = fitted }
 	end
 
 	for index, spec in ipairs(VehicleRoster) do
@@ -131,7 +163,8 @@ function ShopMenu.start(): { open: (any?) -> () }
 			TextTruncate = Enum.TextTruncate.AtEnd,
 		}, list)
 		button.Activated:Connect(function()
-			select(spec)
+			state.selected = spec
+			refresh()
 		end)
 		table.insert(vehicleButtons, { spec = spec, button = button })
 	end
@@ -151,7 +184,6 @@ function ShopMenu.start(): { open: (any?) -> () }
 		for _, entry in ipairs(vehicleButtons) do
 			local usable = Unlocks.canUse(entry.spec.id, canSpawnAny, ownedIds)
 			entry.button.Visible = usable
-			entry.button.BackgroundColor3 = if state.selected and state.selected.id == entry.spec.id then Theme.red else Theme.raised
 			if usable and not firstUsable then
 				firstUsable = entry.spec
 			end
@@ -159,13 +191,11 @@ function ShopMenu.start(): { open: (any?) -> () }
 		if state.selected and not Unlocks.canUse(state.selected.id, canSpawnAny, ownedIds) then
 			state.selected = nil
 		end
-		if not state.selected and firstUsable then
+		if not state.selected then
 			state.selected = firstUsable
-			for _, entry in ipairs(vehicleButtons) do
-				if entry.spec.id == firstUsable.id then
-					entry.button.BackgroundColor3 = Theme.red
-				end
-			end
+		end
+		for _, entry in ipairs(vehicleButtons) do
+			entry.button.BackgroundColor3 = if state.selected and state.selected.id == entry.spec.id then Theme.red else Theme.raised
 		end
 		local spec = state.selected
 		if not spec then
@@ -173,15 +203,24 @@ function ShopMenu.start(): { open: (any?) -> () }
 		end
 		local tuning = decode(player:GetAttribute("Upgrades"))[spec.id] or {}
 		local bag = decode(player:GetAttribute("Stock"))[spec.id] or {}
-		-- Paid-for levels: fitted plus waiting in the bag. Buying is priced and gated on these.
+		-- Highest part of each type already paid for: fitted, or waiting in the bag.
 		local paid: { [string]: number } = table.clone(tuning)
-		for upgradeId, count in pairs(bag) do
-			paid[upgradeId] = (paid[upgradeId] or 0) + count
+		for key in pairs(bag) do
+			local slotId, tier = Upgrades.parseBagKey(key)
+			if slotId and tier and tier > (paid[slotId] or 0) then
+				paid[slotId] = tier
+			end
 		end
 		local health = (decode(player:GetAttribute("Condition"))[spec.id] or 100) :: number
+		local kits = Upgrades.kitSizes(spec.id, spec.category, spec.displacementCc)
 
 		vehicleName.Text = spec.name
-		engineLine.Text = string.format("Power %.1f hp  (stock %g)", spec.powerHp * Upgrades.powerMultiplier(tuning), spec.powerHp)
+		engineLine.Text = string.format(
+			"%dcc  ·  %.1f hp  (stock %dcc, %g hp)",
+			Upgrades.cylinderCc(kits, spec.displacementCc, tuning.cylinder or 0),
+			spec.powerHp * Upgrades.powerMultiplier(tuning, kits, spec.displacementCc),
+			spec.displacementCc, spec.powerHp
+		)
 		local cooling = (tuning.cooling or 0) :: number
 		coolingLine.Text = `Cooling airflow +{18 * cooling}%  ·  faster riding cools the engine`
 		healthText.Text = `ENGINE HEALTH  {health}%`
@@ -196,17 +235,46 @@ function ShopMenu.start(): { open: (any?) -> () }
 			rebuild.BackgroundColor3 = if rubles >= cost then Theme.red else Theme.panel
 		end
 
-		for _, row in ipairs(rows) do
-			local level = (paid[row.upgrade.id] or 0) :: number
-			local waiting = (bag[row.upgrade.id] or 0) :: number
-			local max = #row.upgrade.prices
-			local price = Upgrades.price(row.upgrade, spec.category, level)
-			local blocked = if price then Upgrades.blocked(row.upgrade, paid) else nil
-			row.pips.Text = string.rep("■", level) .. string.rep("□", max - level)
-			row.info.Text = blocked or (if waiting > 0 then `{waiting} in your bag: fit it at the garage workbench` else row.upgrade.effect)
-			row.info.TextColor3 = if blocked then Theme.amber else Theme.muted
-			row.buy.Text = if not price then "FULLY UPGRADED" elseif blocked then "LOCKED" else `BUY  {price} rub`
-			row.buy.BackgroundColor3 = if price and not blocked and rubles >= price then Theme.red else Theme.panel
+		for _, entry in ipairs(slotButtons) do
+			local fittedTier = (tuning[entry.slot.id] or 0) :: number
+			local parts = Upgrades.parts(entry.slot, spec.id, spec.category, spec.displacementCc)
+			entry.fitted.Text = if fittedTier > 0 then parts[fittedTier].name else "Factory part"
+			entry.button.BackgroundColor3 = if state.slot and state.slot.id == entry.slot.id then Theme.red else Theme.raised
+		end
+
+		local slot = state.slot
+		slotTitle.Text = `{string.upper(slot.name)}  ·  {slot.summary}`
+		local parts = Upgrades.parts(slot, spec.id, spec.category, spec.displacementCc)
+		local fittedTier = (tuning[slot.id] or 0) :: number
+		for index, partCard in ipairs(partCards) do
+			local part = parts[index]
+			partCard.name.Text = part.name
+			partCard.detail.Text = part.detail
+			local price = Upgrades.price(slot, spec.category, index) or 0
+			local blocked = Upgrades.blocked(slot, index, paid)
+			partCard.note.TextColor3 = Theme.muted
+			partCard.note.Text = ""
+			if fittedTier == index then
+				partCard.buy.Text = "ON YOUR BIKE"
+				partCard.buy.BackgroundColor3 = Theme.green
+			elseif fittedTier > index then
+				partCard.buy.Text = "YOU HAVE A BETTER ONE"
+				partCard.buy.BackgroundColor3 = Theme.panel
+			elseif bag[Upgrades.bagKey(slot.id, index)] then
+				partCard.buy.Text = "IN YOUR BAG: FIT IT AT THE WORKBENCH"
+				partCard.buy.BackgroundColor3 = Theme.amber
+			elseif blocked then
+				partCard.buy.Text = "LOCKED"
+				partCard.buy.BackgroundColor3 = Theme.panel
+				partCard.note.Text = blocked
+				partCard.note.TextColor3 = Theme.amber
+			else
+				partCard.buy.Text = `BUY  {price} rub`
+				partCard.buy.BackgroundColor3 = if rubles >= price then Theme.red else Theme.panel
+				if fittedTier > 0 then
+					partCard.note.Text = `Your {parts[fittedTier].name} sells back for {Upgrades.sellBack(slot, spec.category, fittedTier)} rub when you fit this`
+				end
+			end
 		end
 	end
 

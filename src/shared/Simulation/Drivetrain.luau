@@ -14,10 +14,12 @@ export type Machine = {
 	wheelRadiusM: number,
 	topSpeeds: { number }, -- km/h in each gear, as the factory built it
 	pedals: boolean?,
+	kitSizes: { number }?, -- cylinder kit sizes in cc, mild to wild
+	displacementCc: number?, -- factory engine size
 	centrifugal: boolean?, -- moped style clutch that lets go on its own below about 2000 rpm
 }
 
-export type Tuning = { [string]: number } -- upgrade id -> level
+export type Tuning = { [string]: number } -- slot id -> number of the fitted part
 
 export type Input = {
 	throttle: number, -- 0 to 1
@@ -72,7 +74,7 @@ function Drivetrain.new(machine: Machine, tuning: Tuning?)
 	end
 
 	-- More power burns more fuel and makes more heat; fins carry it away.
-	local heatScale = Upgrades.powerMultiplier(tuning)
+	local heatScale = Upgrades.powerMultiplier(tuning, machine.kitSizes, machine.displacementCc)
 	local finFactor = 1 + 0.18 * level("cooling")
 	local twoStroke = machine.strokes == 2
 	local basePowerRPM = if twoStroke then 5200 else 5000
@@ -81,7 +83,7 @@ function Drivetrain.new(machine: Machine, tuning: Tuning?)
 	local idle = 1100
 
 	local basePower = machine.powerHp * 735.5
-	local power = basePower * Upgrades.powerMultiplier(tuning)
+	local power = basePower * Upgrades.powerMultiplier(tuning, machine.kitSizes, machine.displacementCc)
 	local torqueAtPower = power / (powerRPM * Units.RPM_TO_RAD_PER_SECOND)
 	local peakTorque = torqueAtPower * (if twoStroke then 1.18 else 1.14)
 	local friction = peakTorque * 0.05
