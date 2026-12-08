@@ -12,6 +12,7 @@ local SettlementLayout = require(Shared:WaitForChild("Environment"):WaitForChild
 
 local HouseModels = require(script.Parent.HouseModels)
 local TownExpansion = require(script.Parent.TownExpansion)
+local RoadsideLife = require(script.Parent.RoadsideLife)
 
 local CountrysideScenery = {}
 
@@ -971,14 +972,19 @@ function CountrysideScenery.build()
 	place("R12", 2, 0.3, -1, 45, 52, function(cf) cowshed(folder, cf) end)
 
 	upgrades(folder)
-	TownExpansion.build(folder, {
+	local kit = {
 		part = part, post = post, ball = ball, gable = gable, sign = sign, model = model,
 		foundation = foundation, windows = windows, groundAt = groundAt, isClear = isClear,
 		claim = function(x, z, radius)
 			table.insert(occupied, { x = x, z = z, radius = radius })
 		end,
-	})
+	}
+	TownExpansion.build(folder, kit)
 	local homes = homesteads(folder)
+	local lifeOk, lifeFailure = pcall(RoadsideLife.build, folder, kit)
+	if not lifeOk then
+		warn("[Scenery] Roadside life failed: " .. tostring(lifeFailure))
+	end
 	hayFields(folder)
 	local trees = forests(folder) + woods(folder)
 	verges(folder)

@@ -67,3 +67,9 @@ Future areas can add:
 - Forest roads
 - Larger regional road connections
 - Additional garage compounds
+## Roadside life
+
+`RoadsideLife.luau` scatters small details along every road after the big landmarks are placed:
+wayside shrines, kilometre posts, bus shelters, fruit stalls, orchards, allotment gardens,
+scrapyards, field fences and firewood sheds. Spots are random but seeded, kept off the roads,
+off steep ground and clear of everything already placed.

@@ -28,6 +28,7 @@ export type Input = {
 	speed: number, -- m/s, forwards is positive
 	slope: number, -- radians, uphill is positive
 	braking: boolean,
+	brakeForce: number?, -- 0..1 lever pressure; the brake bites gradually instead of switching on
 	occupied: boolean,
 	condition: number?, -- engine health, 0 (wrecked) to 1 (sound); a worn engine loses power
 	assist: boolean?, -- automatic mode: the clutch is pulled for the rider, so the engine cannot stall
@@ -250,7 +251,7 @@ function Drivetrain.new(machine: Machine, tuning: Tuning?)
 			speed += (drive / mass - GRAVITY * math.sin(input.slope)) * h
 			local resistance = ROLLING * GRAVITY + AIR * dragArea * speed * speed / mass
 			if input.braking then
-				resistance += brakeDeceleration
+				resistance += brakeDeceleration * (input.brakeForce or 1)
 			end
 			speed = if speed > 0 then math.max(0, speed - resistance * h) else math.min(0, speed + resistance * h)
 			-- A rider with feet down holds a standing bike on a slope, and never lets it run backwards.

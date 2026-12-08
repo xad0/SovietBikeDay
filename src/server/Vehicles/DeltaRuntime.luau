@@ -970,6 +970,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 	local rolledAbove = false -- the bike has been moving, so slowing to a halt in gear is a stop, not a launch
 	local _, targetYaw, _ = root.CFrame:ToOrientation()
 	local pitch = 0
+	local brakePressure = 0 -- builds and releases over a fraction of a second so stops are progressive
 	local sidecarJoint = vehicle:FindFirstChild("SidecarWheelJoint", true) :: Motor6D?
 	local sidecarBase = if sidecarJoint then sidecarJoint.C0 else CFrame.identity
 	local groundParams = RaycastParams.new()
@@ -1181,11 +1182,12 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			-- Negative rotation about X lifts the +Z nose.
 			targetPitch = -math.clamp(math.atan2(frontHeight - rearHeight, wheelBaseStuds), -0.6, 0.6)
 		end
-		pitch += (targetPitch - pitch) * math.min(deltaTime * 8, 1)
+		pitch += (targetPitch - pitch) * (1 - math.exp(-7 * deltaTime))
 
 		local velocity = root.AssemblyLinearVelocity
 		local speed = velocity:Dot(flatForward)
 		local braking = input.throttle * speed < -0.5
+		brakePressure = approach(brakePressure, if braking then 1 else 0, (if braking then 5 else 9) * deltaTime)
 		brakeLight.Enabled = occupant ~= nil and braking
 		if automatic and occupant and drivetrain.isRunning() and os.clock() - lastShiftAt > 0.6 then
 			local nextGear = gear
@@ -1328,6 +1330,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			speed = speed * metersPerStud,
 			slope = -pitch,
 			braking = braking,
+			brakeForce = brakePressure,
 			occupied = occupant ~= nil,
 			assist = automatic,
 			condition = health / 100,
