@@ -14,6 +14,7 @@ The key, fuel tap, choke knob and kick lever are real parts on the bike. They mo
 Parts are bought in the parts shop by name, each with a preview, and fitted at the workbench. Each size shows on the bike: the cylinder kit goes 70, 90, 110 cc (with the size stamped on the head), and the carburettor, exhaust, sprocket, brakes, shocks and tyres each have three sizes too.
 
 ## Stalling
+- Stopping in gear without the clutch, or braking in gear with the clutch out, wears the engine (a stall costs 4 health; braking wears it steadily, worse at low revs). Pull the clutch (`Shift`) first.
 - Stopping in gear with the clutch out kills a manual engine.
 - Hitting something at speed kills the engine if it was connected to the wheel (or the hit is hard), and wears engine health. A violent hit throws the rider off.
 

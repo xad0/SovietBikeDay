@@ -1267,8 +1267,11 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			and not input.clutch and os.clock() >= shiftUntil and rolledAbove and speed > -0.5 and speed < 1.2
 			and input.throttle < 0.1 then
 			rolledAbove = false
-			stallReason = "Stalled: you stopped in gear. Pull the clutch (Shift) before you stop, or shift to neutral."
+			stallReason = "Stalled: you stopped in gear without the clutch. That damaged the engine. Pull the clutch (Shift) before you stop."
 			drivetrain.stop()
+			health = math.max(0, health - 4)
+			vehicle:SetAttribute("EngineHealth", math.floor(health))
+			lastHealthNotice = health
 		elseif gear == 0 or not drivetrain.isRunning() then
 			rolledAbove = false
 		end
@@ -1530,6 +1533,10 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			if result.engineBraking and revs > 0.72 then
 				local harsh = (revs - 0.72) / 0.28
 				wear += 0.5 * harsh * harsh
+			end
+			-- Braking in gear with the clutch out drags the engine down: the lower the revs, the worse it is.
+			if input.throttle < -0.1 and gear >= 1 and not centrifugal and not automatic and not input.clutch and math.abs(speed) > 1.2 then
+				wear += 0.6 + 1.2 * math.clamp((0.4 - revs) / 0.4, 0, 1)
 			end
 			if revs > 1.0 and throttleOpen > 0.8 then
 				wear += 0.6
