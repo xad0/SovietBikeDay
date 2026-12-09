@@ -9,9 +9,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local RoadNetworkData = require(Shared:WaitForChild("World"):WaitForChild("RoadNetworkData"))
 local SettlementLayout = require(Shared:WaitForChild("Environment"):WaitForChild("SettlementLayout"))
+local RoadClearance = require(Shared:WaitForChild("World"):WaitForChild("RoadClearance"))
 
 local HouseModels = require(script.Parent.HouseModels)
 local TownExpansion = require(script.Parent.TownExpansion)
+local PlayerSpawnManager = require(script.Parent.PlayerSpawnManager)
 
 local CountrysideScenery = {}
 
@@ -139,6 +141,10 @@ local function resetOccupied()
 	-- Keep the player spawn, parked moped, bus stop and village sign open.
 	local road = RoadNetworkData.getRoad("R2")
 	table.insert(occupied, { x = road.points[4].X, z = road.points[4].Z, radius = 70 })
+	-- The spawn house, its fenced yard and the parts shop are built later; reserve their ground now.
+	for _, area in ipairs(PlayerSpawnManager.reservedAreas()) do
+		table.insert(occupied, area)
+	end
 end
 
 local function isClear(x, z, radius)
@@ -679,8 +685,45 @@ local function bikeDayGrounds(folder)
 	local here, heading = RoadNetworkData.evaluateSegment("R2", 4, 0.06)
 	local along = Vector3.new(heading.X, 0, heading.Z).Unit
 	local away = -Vector3.new(-along.Z, 0, along.X) -- the side clear of the northern road
-	local base = here + away * 40
+	-- The spawn house, its yard and the parts shop stand on one side of the street, and they were
+	-- being built over by this row of stalls. Pick a spot for the row that is clear of them and of roads:
+	-- beside the stalls' usual place if the house is across the street, otherwise further along the
+	-- street past the yard, then past the shop, then across the street.
+	local houseSide = PlayerSpawnManager.roadsideDirection()
+	local candidates = {}
+	if away:Dot(houseSide) < 0 then
+		table.insert(candidates, { side = away, shift = 0 })
+	end
+	table.insert(candidates, { side = away, shift = 110 })
+	table.insert(candidates, { side = away, shift = -135 })
+	table.insert(candidates, { side = -away, shift = 0 })
+	table.insert(candidates, { side = -away, shift = 110 })
+	local reserved = PlayerSpawnManager.reservedAreas()
+	local chosen = candidates[1]
+	local bestScore = -math.huge
+	for _, candidate in ipairs(candidates) do
+		local centre = here + candidate.side * 40 + along * candidate.shift
+		local score = math.huge
+		for dx = -46, 46, 23 do
+			for dz = -10, 10, 10 do
+				local point = centre + along * dx + candidate.side * dz
+				score = math.min(score, (RoadClearance.nearest(point.X, point.Z, 60)))
+				for _, area in ipairs(reserved) do
+					score = math.min(score, math.sqrt((point.X - area.x) ^ 2 + (point.Z - area.z) ^ 2) - area.radius)
+				end
+			end
+		end
+		if score > bestScore then
+			chosen, bestScore = candidate, score
+		end
+		if score >= 8 then
+			break
+		end
+	end
+	away = chosen.side
+	local base = here + away * 40 + along * chosen.shift
 	local frame = CFrame.lookAt(base, base - away)
+	table.insert(occupied, { x = base.X, z = base.Z, radius = 50 })
 	for index, x in ipairs({ -30, -10, 10, 30 }) do
 		local cf = snap(frame, x, 6)
 		if cf then

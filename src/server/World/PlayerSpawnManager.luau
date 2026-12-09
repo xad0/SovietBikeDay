@@ -212,6 +212,32 @@ local function loadAtVillage(player: Player)
 	loadingPlayers[player] = nil
 end
 
+-- The side of the street (a unit vector across it) that the spawn pad, house yard and shop are on.
+-- Other world builders use this to keep their own props out of the yard.
+function PlayerSpawnManager.roadsideDirection(): Vector3
+	return roadsideDirection()
+end
+
+-- Circles ({ x, z, radius }) covering the spawn pad, the house with its yard and the parts shop,
+-- so scenery and buildings can be kept off them.
+function PlayerSpawnManager.reservedAreas(): { { x: number, z: number, radius: number } }
+	local road = RoadNetworkData.getRoad(ROAD_ID)
+	assert(road and road.points[ROAD_POINT_INDEX + 1], "Village spawn road data is missing")
+	local point = road.points[ROAD_POINT_INDEX]
+	local nextPoint = road.points[ROAD_POINT_INDEX + 1]
+	local tangent = Vector3.new(nextPoint.X - point.X, 0, nextPoint.Z - point.Z).Unit
+	local roadside = roadsideDirection()
+	local origin = Vector3.new(point.X, 0, point.Z)
+	local pad = origin + roadside * SPAWN_OFFSET_STUDS
+	local yard = pad + roadside * (10 + 8 + DEPTH_HALF)
+	local shop = pad - tangent * 54 + roadside * 14
+	return {
+		{ x = pad.X, z = pad.Z, radius = 16 },
+		{ x = yard.X, z = yard.Z, radius = 52 },
+		{ x = shop.X, z = shop.Z, radius = 20 },
+	}
+end
+
 function PlayerSpawnManager.start(): CFrame
 	if isStarted then
 		return vehicleSpawnCFrame
