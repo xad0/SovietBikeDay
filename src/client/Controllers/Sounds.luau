@@ -12,8 +12,10 @@ local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local SoundService = game:GetService("SoundService")
+local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
+local VehicleRoster = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("VehicleDefinitions"):WaitForChild("VehicleRoster"))
 local SoundBank = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Audio"):WaitForChild("SoundBank"))
 
 type Entry = SoundBank.Entry
@@ -141,11 +143,23 @@ local function attachVehicle(seat: Instance)
 		hash = (hash * 31 + string.byte(name, index)) % 997
 	end
 
+	-- Mopeds buzz high and thin, motorcycles sit lower, and the big boxer twins are the deepest.
+	local voice = 1
+	local brightness = 0
+	for _, spec in ipairs(VehicleRoster) do
+		if spec.id == model:GetAttribute("VehicleId") then
+			voice = if spec.category == "Mopeds" then 1.3 elseif spec.category == "Sidecars" then 0.72 else 0.95
+			brightness = if spec.category == "Mopeds" then 3 elseif spec.category == "Sidecars" then -5 else 0
+			break
+		end
+	end
+	tone:SetAttribute("Brightness", brightness)
+
 	local audio: VehicleAudio = {
 		model = model,
 		seat = seat,
 		engine = engine,
-		pitchScale = 0.9 + (hash % 21) / 100,
+		pitchScale = (0.9 + (hash % 21) / 100) * voice,
 		seed = hash,
 		speed = 0.2,
 		volume = 0,
@@ -156,7 +170,7 @@ local function attachVehicle(seat: Instance)
 
 	local function click()
 		if nearCamera(seat.Position, ONE_SHOT_RANGE) then
-			playAt(seat, SoundBank.switchClick, 1.7 + math.random() * 0.2)
+			playAt(seat, SoundBank.switchClick, 2.2 + math.random() * 0.3)
 		end
 	end
 	table.insert(audio.connections, model:GetAttributeChangedSignal("KickCount"):Connect(function()
@@ -173,7 +187,7 @@ local function attachVehicle(seat: Instance)
 		if gear ~= audio.lastGear then
 			audio.lastGear = gear
 			if nearCamera(seat.Position, ONE_SHOT_RANGE) then
-				playAt(seat, SoundBank.gearShift, 1.0 + gear * 0.04)
+				playAt(seat, SoundBank.gearShift, 1.9 + gear * 0.06)
 			end
 		end
 	end))
@@ -185,7 +199,14 @@ local function attachVehicle(seat: Instance)
 			return
 		end
 		if string.find(text, "crash", 1, true) or string.find(text, "thrown off", 1, true) then
-			playAt(seat, SoundBank.crash)
+			-- The whole recording is 4.6 s of wreckage; keep the impact and fade the tail.
+			local crashSound = SoundBank.create(SoundBank.crash, groups.Effects)
+			crashSound.Parent = seat
+			crashSound:Play()
+			task.delay(1.2, function()
+				TweenService:Create(crashSound, TweenInfo.new(0.6), { Volume = 0 }):Play()
+			end)
+			Debris:AddItem(crashSound, 2)
 		elseif string.find(text, "air time", 1, true) then
 			playAt(seat, SoundBank.thump, 0.9)
 		end
@@ -217,7 +238,7 @@ local function updateEngine(audio: VehicleAudio, deltaTime: number, focus: Vecto
 	local targetSpeed: number, targetVolume: number, rate: number
 	if running then
 		targetSpeed = (0.8 + 0.75 * fraction ^ 0.9) * audio.pitchScale
-		targetVolume = 0.4 + 0.55 * fraction
+		targetVolume = 0.35 + 0.45 * fraction
 		rate = 12
 		-- Rev limiter: the engine cuts in and out at the redline.
 		if rpm >= redline * 0.985 and math.floor(now * 30) % 2 == 0 then
@@ -246,7 +267,7 @@ local function updateEngine(audio: VehicleAudio, deltaTime: number, focus: Vecto
 	engine.Volume = audio.volume
 	local tone = engine:FindFirstChild("EngineTone") :: EqualizerSoundEffect?
 	if tone then
-		tone.HighGain = -14 + 12 * math.clamp((audio.speed - 0.7) / 0.9, 0, 1)
+		tone.HighGain = -14 + (tone:GetAttribute("Brightness") or 0) + 12 * math.clamp((audio.speed - 0.7) / 0.9, 0, 1)
 	end
 
 	if targetVolume == 0 and audio.volume < 0.01 then
