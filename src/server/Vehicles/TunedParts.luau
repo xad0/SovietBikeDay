@@ -38,7 +38,8 @@ function TunedParts.attach(kit: VehicleDetails.Kit, model: Model)
 		local tuning: { [string]: number } = if type(encoded) == "string" then HttpService:JSONDecode(encoded) else {}
 		for _, upgrade in ipairs(Upgrades.list) do
 			local level = tuning[upgrade.id] or 0
-			for _, shape in ipairs(PartModels.shapes(upgrade.id, level)) do
+			local cc = if upgrade.id == "engine" then Upgrades.cylinderCc(model:GetAttribute("VehicleId") :: string?, level) else nil
+			for _, shape in ipairs(PartModels.shapes(upgrade.id, level, if cc then tostring(cc) else nil)) do
 				local mounts: { BasePart } = {}
 				if shape.mount == "root" then
 					mounts = { kit.root }

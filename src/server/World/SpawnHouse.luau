@@ -167,6 +167,8 @@ function SpawnHouse.build(parent: Instance, center: Vector3, toRoad: Vector3): b
 	part(model, "Step", Vector3.new(DOOR + 2, 0.6, 2.4), at(HX, 0, -DEPTH / 2 - 1.5), stone, Enum.Material.Concrete)
 	local board = part(model, "NameBoard", Vector3.new(6, 1.4, 0.3), at(HX, DOOR_HEIGHT + 1.6, -DEPTH / 2 - 0.5), timber, Enum.Material.Wood, false)
 	local gui = Instance.new("SurfaceGui")
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 40
 	gui.Face = Enum.NormalId.Front
 	gui.Parent = board
 	local label = Instance.new("TextLabel")
@@ -179,6 +181,8 @@ function SpawnHouse.build(parent: Instance, center: Vector3, toRoad: Vector3): b
 	label.Parent = gui
 	local garageBoard = part(model, "GarageBoard", Vector3.new(8, 1.2, 0.3), at(GX, HEIGHT - 0.7, -DEPTH / 2 - 0.5), timber, Enum.Material.Wood, false)
 	local garageGui = Instance.new("SurfaceGui")
+	garageGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	garageGui.PixelsPerStud = 40
 	garageGui.Face = Enum.NormalId.Front
 	garageGui.Parent = garageBoard
 	local garageLabel = Instance.new("TextLabel")
@@ -473,6 +477,8 @@ function SpawnHouse.buildShop(parent: Instance, center: Vector3, toRoad: Vector3
 	part(model, "Awning", Vector3.new(W, 0.3, 4), at(0, 7.6, -D / 2 - 2.4) * CFrame.Angles(math.rad(14), 0, 0), rgb(178, 52, 40), Enum.Material.Fabric, false)
 	local board = part(model, "SignBoard", Vector3.new(W - 2, 2.2, 0.4), at(0, H + 2, -D / 2 - 0.3), rgb(32, 44, 34), Enum.Material.Wood, false)
 	local gui = Instance.new("SurfaceGui")
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 40
 	gui.Face = Enum.NormalId.Front
 	gui.Parent = board
 	local label = Instance.new("TextLabel")

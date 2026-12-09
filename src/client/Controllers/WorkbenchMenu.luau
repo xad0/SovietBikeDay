@@ -152,7 +152,7 @@ function WorkbenchMenu.start(openShop: (any?) -> ())
 			local level = (tuning[row.upgrade.id] or 0) :: number
 			local waiting = (bag[row.upgrade.id] or 0) :: number
 			local max = #row.upgrade.prices
-			row.pips.Text = Upgrades.partName(row.upgrade, level)
+			row.pips.Text = Upgrades.partName(row.upgrade, level, spec.id)
 			row.pips.Size = UDim2.fromOffset(140, 16)
 			if waiting <= 0 then
 				row.info.Text = "No part in your bag. Buy one at the spare parts shop."

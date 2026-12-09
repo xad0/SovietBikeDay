@@ -4,11 +4,13 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
-local PartModels = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Progression"):WaitForChild("PartModels"))
+local Progression = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Progression")
+local PartModels = require(Progression:WaitForChild("PartModels"))
+local Upgrades = require(Progression:WaitForChild("Upgrades"))
 
 local PartPreview = {}
 
-export type Preview = { frame: ViewportFrame, set: (upgradeId: string, level: number) -> () }
+export type Preview = { frame: ViewportFrame, set: (upgradeId: string, level: number, vehicleId: string?) -> () }
 
 function PartPreview.new(parent: Instance, size: UDim2, position: UDim2): Preview
 	local frame = Instance.new("ViewportFrame")
@@ -48,8 +50,8 @@ function PartPreview.new(parent: Instance, size: UDim2, position: UDim2): Previe
 		connection:Disconnect()
 	end)
 
-	local function set(upgradeId: string, level: number)
-		local key = `{upgradeId}:{level}`
+	local function set(upgradeId: string, level: number, vehicleId: string?)
+		local key = `{upgradeId}:{level}:{vehicleId or ""}`
 		if key == shown then
 			return
 		end
@@ -58,7 +60,8 @@ function PartPreview.new(parent: Instance, size: UDim2, position: UDim2): Previe
 			model:Destroy()
 			model = nil
 		end
-		local shapes = PartModels.shapes(upgradeId, level)
+		local cc = if upgradeId == "engine" then Upgrades.cylinderCc(vehicleId, level) else nil
+		local shapes = PartModels.shapes(upgradeId, level, if cc then tostring(cc) else nil)
 		if #shapes == 0 then
 			return
 		end

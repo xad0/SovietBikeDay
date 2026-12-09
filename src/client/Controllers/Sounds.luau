@@ -37,6 +37,15 @@ local ONE_SHOT_RANGE = 260
 local tracked: { [Model]: VehicleAudio } = {}
 local groups: { Engines: SoundGroup?, Effects: SoundGroup?, Ambience: SoundGroup? } = {}
 local started = false
+local levels: { [string]: number } = { Master = 1, Engines = 1, Effects = 1, Ambience = 1 }
+
+local function applyLevels()
+	for name, group in pairs(groups) do
+		if group then
+			group.Volume = levels.Master * (levels[name] or 1)
+		end
+	end
+end
 
 local function makeGroup(name: string, volume: number): SoundGroup
 	local created = Instance.new("SoundGroup")
@@ -117,6 +126,13 @@ local function attachVehicle(seat: Instance)
 	local engine = SoundBank.create(SoundBank.engineLoop, groups.Engines)
 	engine.Volume = 0
 	engine.Parent = seat
+	-- A muffled tone at low revs that opens up as the engine winds out, so idle is not as tinny.
+	local tone = Instance.new("EqualizerSoundEffect")
+	tone.Name = "EngineTone"
+	tone.HighGain = -14
+	tone.MidGain = 0
+	tone.LowGain = 2
+	tone.Parent = engine
 
 	-- Each model sounds a touch different, so a row of identical bikes does not drone in unison.
 	local name = tostring(model:GetAttribute("VehicleId") or model.Name)
@@ -200,7 +216,7 @@ local function updateEngine(audio: VehicleAudio, deltaTime: number, focus: Vecto
 
 	local targetSpeed: number, targetVolume: number, rate: number
 	if running then
-		targetSpeed = (0.62 + 1.25 * fraction ^ 0.9) * audio.pitchScale
+		targetSpeed = (0.8 + 0.75 * fraction ^ 0.9) * audio.pitchScale
 		targetVolume = 0.4 + 0.55 * fraction
 		rate = 12
 		-- Rev limiter: the engine cuts in and out at the redline.
@@ -228,6 +244,10 @@ local function updateEngine(audio: VehicleAudio, deltaTime: number, focus: Vecto
 	audio.volume += (targetVolume - audio.volume) * blend
 	engine.PlaybackSpeed = math.max(audio.speed, 0.1)
 	engine.Volume = audio.volume
+	local tone = engine:FindFirstChild("EngineTone") :: EqualizerSoundEffect?
+	if tone then
+		tone.HighGain = -14 + 12 * math.clamp((audio.speed - 0.7) / 0.9, 0, 1)
+	end
 
 	if targetVolume == 0 and audio.volume < 0.01 then
 		if engine.Playing then
@@ -330,6 +350,14 @@ local function preload()
 	end)
 end
 
+-- Volume from 0 to 1 for "Master", "Engines", "Effects" or "Ambience". Safe to call before start.
+function Sounds.setVolume(name: string, value: number)
+	if levels[name] then
+		levels[name] = math.clamp(value, 0, 1)
+		applyLevels()
+	end
+end
+
 function Sounds.start()
 	if started then
 		return
@@ -339,6 +367,7 @@ function Sounds.start()
 	groups.Effects = makeGroup("Effects", 1)
 	groups.Ambience = makeGroup("Ambience", 1)
 
+	applyLevels()
 	preload()
 	startVehicles()
 	startWorkshop()

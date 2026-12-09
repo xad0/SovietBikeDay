@@ -113,6 +113,8 @@ function SettlementEnvironment.buildVillageLandmarks(parent: Instance)
 	local signPost = createPart(stopModel, "SignPost", Vector3.new(0.3, 10.0, 0.3), stopCFrame * CFrame.new(9.0, 5.0, -3.5), Color3.fromRGB(60, 65, 60), Enum.Material.Metal, true)
 	local signPlate = createPart(stopModel, "SignPlate", Vector3.new(2.4, 3.2, 0.1), stopCFrame * CFrame.new(9.0, 8.5, -3.5), Color3.fromRGB(240, 215, 60), Enum.Material.Metal, false)
 	local sGui = Instance.new("SurfaceGui")
+	sGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	sGui.PixelsPerStud = 40
 	sGui.Face = Enum.NormalId.Front
 	sGui.LightInfluence = 0
 	sGui.Parent = signPlate
@@ -143,6 +145,10 @@ function SettlementEnvironment.buildVillageLandmarks(parent: Instance)
 	createPart(entranceModel, "RoofletRight", Vector3.new(4.2, 0.3, 1.4), signCf * CFrame.new(1.8, 11.2, 0) * CFrame.Angles(0, 0, math.rad(-30)), Color3.fromRGB(80, 55, 40), Enum.Material.Wood, false)
 
 	local bGui = Instance.new("SurfaceGui")
+
+	bGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+
+	bGui.PixelsPerStud = 40
 	bGui.Face = Enum.NormalId.Front
 	bGui.LightInfluence = 0
 	bGui.Parent = board
@@ -170,6 +176,10 @@ function SettlementEnvironment.buildVillageLandmarks(parent: Instance)
 	createPart(bbModel, "Rooflet", Vector3.new(7.2, 0.3, 1.6), bbCf * CFrame.new(0, 8.5, 0) * CFrame.Angles(math.rad(15), 0, 0), Color3.fromRGB(115, 82, 66), Enum.Material.Metal, false)
 
 	local bbGui = Instance.new("SurfaceGui")
+
+	bbGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+
+	bbGui.PixelsPerStud = 40
 	bbGui.Face = Enum.NormalId.Front
 	bbGui.LightInfluence = 0
 	bbGui.Parent = boardPart

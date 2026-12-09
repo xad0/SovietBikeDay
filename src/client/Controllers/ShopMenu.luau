@@ -204,9 +204,9 @@ function ShopMenu.start(): { open: (any?) -> () }
 			local max = #row.upgrade.prices
 			local price = Upgrades.price(row.upgrade, spec.category, level)
 			local blocked = if price then Upgrades.blocked(row.upgrade, paid) else nil
-			local fitted = Upgrades.partName(row.upgrade, level)
-			local nextPart = if price then Upgrades.partName(row.upgrade, level + 1) else nil
-			row.preview.set(row.upgrade.id, math.min(level + 1, max))
+			local fitted = Upgrades.partName(row.upgrade, level, spec.id)
+			local nextPart = if price then Upgrades.partName(row.upgrade, level + 1, spec.id) else nil
+			row.preview.set(row.upgrade.id, math.min(level + 1, max), spec.id)
 			row.pips.Text = fitted
 			row.pips.Size = UDim2.fromOffset(150, 16)
 			row.pips.Position = UDim2.fromOffset(200, 3)

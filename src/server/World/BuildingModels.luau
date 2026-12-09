@@ -344,6 +344,8 @@ function BuildingModels.buildShopVillage(): Model
 	local frontZ = -l * 0.5
 	local signBeam = createPart(model, "SignboardBeam", Vector3.new(22.0, 2.6, 0.4), CFrame.new(0, roofY - 1.2, frontZ - 0.2), Color3.fromRGB(115, 31, 36), Enum.Material.SmoothPlastic, false)
 	local sGui = Instance.new("SurfaceGui")
+	sGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	sGui.PixelsPerStud = 40
 	sGui.Name = "ShopSignGui"
 	sGui.Face = Enum.NormalId.Front
 	sGui.LightInfluence = 0

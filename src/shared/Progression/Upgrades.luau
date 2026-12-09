@@ -55,8 +55,36 @@ function Upgrades.find(id: any): Upgrade?
 	return nil
 end
 
--- The part fitted at a level, e.g. "90 cc cylinder".
-function Upgrades.partName(upgrade: Upgrade, level: number): string
+-- Cylinder sizes per bike: stock, then the three kits that fit it.
+local CYLINDERS: { [string]: { number } } = {
+	Moped_Delta_50cc = { 50, 60, 70, 80 },
+	Ring_R13 = { 50, 60, 70, 80 },
+	Ring_R22 = { 50, 60, 70, 80 },
+	Vierh_V6 = { 50, 60, 70, 80 },
+	Karp_K2 = { 50, 60, 70, 80 },
+	Misk_M112 = { 125, 140, 150, 175 },
+	Kolhoz_K3M = { 175, 200, 225, 250 },
+	Pish_Planeta3 = { 350, 380, 410, 440 },
+	Pish_Jupiter3 = { 350, 380, 410, 440 },
+	Javo_634 = { 350, 380, 410, 440 },
+	Yar_Y6736 = { 750, 800, 850, 900 },
+	Dipper_D16 = { 650, 700, 750, 800 },
+}
+
+-- Size in cc of the cylinder at a level (0 is stock), or nil for a bike with no listed size.
+function Upgrades.cylinderCc(vehicleId: string?, level: number): number?
+	local sizes = if vehicleId then CYLINDERS[vehicleId] else nil
+	return if sizes then sizes[math.clamp(level, 0, 3) + 1] else nil
+end
+
+-- The part fitted at a level, e.g. "90 cc cylinder". Pass the bike so cylinder kits get its real sizes.
+function Upgrades.partName(upgrade: Upgrade, level: number, vehicleId: string?): string
+	if upgrade.id == "engine" then
+		local cc = Upgrades.cylinderCc(vehicleId, level)
+		if cc then
+			return if level <= 0 then `Stock {cc} cc cylinder` else `{cc} cc cylinder`
+		end
+	end
 	return if level <= 0 then upgrade.stock else upgrade.parts[math.min(level, #upgrade.parts)]
 end
 

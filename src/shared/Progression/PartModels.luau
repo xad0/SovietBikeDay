@@ -31,16 +31,16 @@ local TILT = CFrame.Angles(math.atan2(AXIS.Z, AXIS.Y), 0, 0)
 local ALONG_Z = CFrame.Angles(0, math.pi / 2, 0) -- a cylinder lying along the bike
 local UPRIGHT = CFrame.Angles(0, 0, math.pi / 2) -- a cylinder standing up
 
-local builders: { [string]: (level: number) -> { Shape } } = {}
+local builders: { [string]: (level: number, label: string?) -> { Shape } } = {}
 
-builders.engine = function(level)
+builders.engine = function(level, label)
 	local width = 0.3 + 0.07 * level
 	local top = TIP + AXIS * 0.05
 	return {
 		{ mount = "root", name = "CylinderHead", size = Vector3.new(0.2 + 0.03 * level, width, width),
 			cf = CFrame.new(top) * TILT * UPRIGHT, color = alloy[level], material = metal, shape = Enum.PartType.Cylinder },
 		{ mount = "root", name = "CylinderPlate", size = Vector3.new(0.17, 0.09, 0.012),
-			cf = CFrame.new(top.X, top.Y - 0.02, top.Z + width / 2 + 0.006), color = rgb(230, 224, 200), material = smooth, text = tostring(({ 70, 90, 110 })[level]) },
+			cf = CFrame.new(top.X, top.Y - 0.02, top.Z + width / 2 + 0.006), color = rgb(230, 224, 200), material = smooth, text = label or tostring(({ 70, 90, 110 })[level]) },
 		{ mount = "root", name = "PlugCap", size = Vector3.new(0.06, 0.09, 0.09),
 			cf = CFrame.new(top + AXIS * 0.12), color = rgb(30, 30, 29), material = smooth, shape = Enum.PartType.Cylinder },
 	}
@@ -156,12 +156,13 @@ builders.tyres = function(level)
 end
 
 -- Shapes for a part at a level (1 to 3). Level 0 is the stock bike and adds nothing.
-function PartModels.shapes(upgradeId: string, level: number): { Shape }
+-- label is the text stamped on the part (the cylinder kit shows its size in cc).
+function PartModels.shapes(upgradeId: string, level: number, label: string?): { Shape }
 	local build = builders[upgradeId]
 	if not build or level < 1 then
 		return {}
 	end
-	return build(math.min(level, 3))
+	return build(math.min(level, 3), label)
 end
 
 return table.freeze(PartModels)

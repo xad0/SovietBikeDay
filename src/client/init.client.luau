@@ -68,6 +68,7 @@ require(Controllers:WaitForChild("Wallet")).start()
 require(Controllers:WaitForChild("AdminMenu")).start()
 require(Controllers:WaitForChild("MiniMap")).start()
 require(Controllers:WaitForChild("Sounds")).start()
+require(Controllers:WaitForChild("SettingsMenu")).start()
 
 local function handleAction(actionName: string, inputState: Enum.UserInputState): Enum.ContextActionResult
 	if not currentSeat or inputState ~= Enum.UserInputState.Begin then
