@@ -44,17 +44,6 @@ local function clickable(part: BasePart, action: string, name: string)
 	local detector = Instance.new("ClickDetector")
 	detector.MaxActivationDistance = 14
 	detector.Parent = part
-	local hint = Instance.new("Highlight")
-	hint.Enabled = false
-	hint.FillTransparency = 1
-	hint.OutlineColor = rgb(255, 214, 120)
-	hint.Parent = part
-	detector.MouseHoverEnter:Connect(function()
-		hint.Enabled = true
-	end)
-	detector.MouseHoverLeave:Connect(function()
-		hint.Enabled = false
-	end)
 	part.Name = name
 end
 
@@ -108,15 +97,21 @@ function Switches.attach(kit: VehicleDetails.Kit, model: Model, onFlip: (player:
 		TweenService:Create(weld, TWEEN, { C0 = goal }):Play()
 	end
 
-	local function sync()
-		tween(keyWeld, keyBase * CFrame.Angles(0, if model:GetAttribute("Ignition") == true then math.rad(-90) else 0, 0))
-		tween(tapWeld, tapBase * CFrame.Angles(0, if model:GetAttribute("FuelTap") == true then 0 else math.rad(90), 0))
-		tween(chokeWeld, chokeBase * CFrame.new(if model:GetAttribute("Choke") == true then 0.1 else 0, 0, 0))
-	end
-	for _, attribute in ipairs({ "Ignition", "FuelTap", "Choke" }) do
+	local syncs: { [string]: () -> () } = {
+		Ignition = function()
+			tween(keyWeld, keyBase * CFrame.Angles(0, if model:GetAttribute("Ignition") == true then math.rad(-90) else 0, 0))
+		end,
+		FuelTap = function()
+			tween(tapWeld, tapBase * CFrame.Angles(0, if model:GetAttribute("FuelTap") == true then 0 else math.rad(90), 0))
+		end,
+		Choke = function()
+			tween(chokeWeld, chokeBase * CFrame.new(if model:GetAttribute("Choke") == true then 0.1 else 0, 0, 0))
+		end,
+	}
+	for attribute, sync in pairs(syncs) do
 		model:GetAttributeChangedSignal(attribute):Connect(sync)
+		sync()
 	end
-	sync()
 
 	-- The kick lever swings down and springs back each time the runtime sets KickCount.
 	model:GetAttributeChangedSignal("KickCount"):Connect(function()

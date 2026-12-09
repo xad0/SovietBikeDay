@@ -775,9 +775,11 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 		forkLower = forkLower,
 		swingarm = swingarm,
 		beam = function(parent, name, from, to, radius, color, material)
+			buildScale = spec.scale
 			return makeBeam(model, parent, name, from, to, radius, color, material)
 		end,
 		part = function(parent, name, size, offset, color, material, shape)
+			buildScale = spec.scale
 			return makeLocalPart(model, parent, name, size, offset, color, material, shape)
 		end,
 	}
@@ -988,6 +990,8 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			notify("In gear: hold the clutch (Shift) or select neutral to start.")
 		elseif os.clock() < crankingUntil then
 			return
+		elseif not seat.Occupant then
+			notify("Sit on the bike to start it.")
 		else
 			-- The engine turns over for a moment first; a cold engine takes longer, and a kick is slower than the starter.
 			local cold = math.clamp((90 - lastTemperature) / 70, 0, 1)
@@ -1027,12 +1031,23 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 	local kit = kits[vehicle]
 	if kit then
 		Switches.attach(kit, vehicle, function(player, action)
-			-- Only the owner flips switches, and not while someone else sits on the bike.
-			if vehicle:GetAttribute("OwnerUserId") == player.UserId then
-				flip(player, action)
+			-- Only the owner flips switches, from beside the bike, and not while someone else sits on it.
+			if vehicle:GetAttribute("OwnerUserId") ~= player.UserId then
+				return
 			end
+			local rider = seat.Occupant
+			if rider and Players:GetPlayerFromCharacter(rider.Parent) ~= player then
+				return
+			end
+			local character = player.Character
+			local body = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if not body or (body.Position - seat.Position).Magnitude > 20 * spec.scale then
+				return
+			end
+			flip(player, action)
 		end)
 	end
+	kits[vehicle] = nil
 
 	;(connections :: any)[#connections + 1] = controlRemote.OnServerEvent:Connect(function(player, action, value)
 		local character = player.Character

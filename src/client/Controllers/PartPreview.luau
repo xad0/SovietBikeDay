@@ -27,6 +27,7 @@ function PartPreview.new(parent: Instance, size: UDim2, position: UDim2): Previe
 	camera.Parent = frame
 
 	local model: Model? = nil
+	local shown = ""
 	local radius = 1
 	local centre = Vector3.zero
 	local angle = 0
@@ -37,7 +38,8 @@ function PartPreview.new(parent: Instance, size: UDim2, position: UDim2): Previe
 	end
 
 	local connection = RunService.RenderStepped:Connect(function(dt)
-		if frame.Visible and frame:IsDescendantOf(game) and model then
+		local gui = if model then frame:FindFirstAncestorWhichIsA("ScreenGui") else nil
+		if model and gui and gui.Enabled and frame.AbsoluteSize.X > 0 then
 			angle += dt * 0.9
 			aim()
 		end
@@ -47,6 +49,11 @@ function PartPreview.new(parent: Instance, size: UDim2, position: UDim2): Previe
 	end)
 
 	local function set(upgradeId: string, level: number)
+		local key = `{upgradeId}:{level}`
+		if key == shown then
+			return
+		end
+		shown = key
 		if model then
 			model:Destroy()
 			model = nil
@@ -70,8 +77,8 @@ function PartPreview.new(parent: Instance, size: UDim2, position: UDim2): Previe
 			end
 			part.Parent = built
 			local position = shape.cf.Position
-			low = low:Min(position)
-			high = high:Max(position)
+			low = low:Min(position - shape.size / 2)
+			high = high:Max(position + shape.size / 2)
 		end
 		built.Parent = world
 		model = built

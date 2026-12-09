@@ -97,7 +97,7 @@ function ShopMenu.start(): { open: (any?) -> () }
 		}, row)
 		local pips = Theme.text({
 			Position = UDim2.fromOffset(200, 3), Size = UDim2.fromOffset(60, 16), TextSize = 12,
-			TextColor3 = Theme.amber, TextXAlignment = Enum.TextXAlignment.Left,
+			TextColor3 = Theme.amber, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
 		}, row)
 		local info = Theme.text({
 			Position = UDim2.fromOffset(40, 19), Size = UDim2.fromOffset(302, 15), TextSize = 10,

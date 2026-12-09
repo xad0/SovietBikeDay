@@ -56,6 +56,11 @@ function TunedParts.attach(kit: VehicleDetails.Kit, model: Model)
 				for _, mount in ipairs(mounts) do
 					local part = kit.part(mount, shape.name, shape.size, shape.cf, shape.color, shape.material, shape.shape)
 					part.Parent = folder
+					for _, child in ipairs(mount:GetChildren()) do
+						if child:IsA("WeldConstraint") and child.Part1 == part then
+							child.Parent = folder
+						end
+					end
 					if shape.text then
 						addLettering(part, shape.text)
 					end
