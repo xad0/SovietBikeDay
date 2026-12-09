@@ -143,6 +143,11 @@ local function attachVehicle(seat: Instance)
 			playAt(seat, SoundBank.switchClick, 1.7 + math.random() * 0.2)
 		end
 	end
+	table.insert(audio.connections, model:GetAttributeChangedSignal("KickCount"):Connect(function()
+		if nearCamera(seat.Position, ONE_SHOT_RANGE) then
+			playAt(seat, SoundBank.thump, 1.4, 0.6)
+		end
+	end))
 	for _, switchName in ipairs({ "Ignition", "FuelTap", "Choke" }) do
 		table.insert(audio.connections, model:GetAttributeChangedSignal(switchName):Connect(click))
 	end

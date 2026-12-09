@@ -4,9 +4,14 @@
 1. `I` ignition on. Nothing works without it.
 2. `T` open the fuel tap. A shut tap means the engine cranks but never fires; shutting it while running starves the engine after about 8 seconds.
 3. `C` pull the choke when the engine is cold (below about 45 C). Out on a warm engine it floods; left out while riding it runs rich and loses power.
-4. Neutral, or clutch in (`Shift`) for geared bikes, then `F` to crank. Mopeds have a centrifugal clutch and need no lever.
+4. Neutral, or clutch in (`Shift`) for geared bikes, then `F` for the starter, or `K` to kick the kickstarter (slower, longer when cold). Mopeds have a centrifugal clutch and need no lever.
 
 Ignition and choke reset when you get off; the fuel tap stays as you left it.
+
+The key, fuel tap, choke knob and kick lever are real parts on the bike. They move when used, and the owner can click them from beside the bike.
+
+## Parts
+Parts are bought in the parts shop by name, each with a preview, and fitted at the workbench. Each size shows on the bike: the cylinder kit goes 70, 90, 110 cc (with the size stamped on the head), and the carburettor, exhaust, sprocket, brakes, shocks and tyres each have three sizes too.
 
 ## Stalling
 - Stopping in gear with the clutch out kills a manual engine.

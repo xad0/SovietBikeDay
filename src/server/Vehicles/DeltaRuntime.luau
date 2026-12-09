@@ -14,6 +14,11 @@ local Suspension = require(ReplicatedStorage.Shared.Simulation.Suspension)
 local VehicleRoster = require(ReplicatedStorage.Shared.VehicleDefinitions.VehicleRoster)
 
 local VehicleDetails = require(script.Parent.VehicleDetails)
+local TunedParts = require(script.Parent.TunedParts)
+local Switches = require(script.Parent.Switches)
+
+-- The build kit of each bike, kept so the switches can be fitted once the runtime knows how to flip them.
+local kits: { [Model]: VehicleDetails.Kit } = setmetatable({}, { __mode = "k" }) :: any
 local Progression = require(script.Parent.Parent.Progression)
 
 local DeltaRuntime = {}
@@ -764,7 +769,7 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 	seat.Parent = model
 	weldTo(root, seat)
 
-	VehicleDetails.add({
+	local kit: VehicleDetails.Kit = {
 		root = root,
 		steering = steeringHead,
 		forkLower = forkLower,
@@ -775,7 +780,10 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 		part = function(parent, name, size, offset, color, material, shape)
 			return makeLocalPart(model, parent, name, size, offset, color, material, shape)
 		end,
-	}, spec, model, seat)
+	}
+	VehicleDetails.add(kit, spec, model, seat)
+	TunedParts.attach(kit, model)
+	kits[model] = kit
 
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "MountVehicle"
@@ -964,18 +972,41 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		lastSwitch[player] = nil
 	end)
 
-	;(connections :: any)[#connections + 1] = controlRemote.OnServerEvent:Connect(function(player, action, value)
-		local character = player.Character
-		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-		if not humanoid or seat.Occupant ~= humanoid then return end
-		-- Switches are debounced so a held or spammed key cannot flood the notices.
-		if action == "ignition" or action == "fuel" or action == "choke" then
-			local now = os.clock()
-			if now - (lastSwitch[player] or 0) < 0.2 then
-				return
+	-- The starter motor (F) and the kickstarter (K) both go through the same checks.
+	local function beginStart(kick: boolean)
+		if drivetrain.isRunning() then
+			if kick then
+				notify("The engine is already running.")
 			end
-			lastSwitch[player] = now
+		elseif vehicle:GetAttribute("Ignition") ~= true then
+			notify("Ignition is off. Turn the key first (I).")
+		elseif health <= 0 then
+			notify("Engine wrecked. Rebuild it in the garage (M).")
+		elseif drivetrain.isSeized() then
+			notify("Engine seized from overheating. Let it cool down first.")
+		elseif gear ~= 0 and not centrifugal and not automatic and not input.clutch then
+			notify("In gear: hold the clutch (Shift) or select neutral to start.")
+		elseif os.clock() < crankingUntil then
+			return
+		else
+			-- The engine turns over for a moment first; a cold engine takes longer, and a kick is slower than the starter.
+			local cold = math.clamp((90 - lastTemperature) / 70, 0, 1)
+			crankingUntil = os.clock() + (if kick then 0.4 + 1.1 * cold else 0.5 + 0.9 * cold)
+			vehicle:SetAttribute("Cranking", true)
+			if kick then
+				vehicle:SetAttribute("KickCount", ((vehicle:GetAttribute("KickCount") :: number?) or 0) + 1)
+			end
 		end
+	end
+
+	-- One place for the switches, used by the keys and by clicking the parts on the bike.
+	local function flip(player: Player, action: string)
+		-- Switches are debounced so a held or spammed key cannot flood the notices.
+		local now = os.clock()
+		if now - (lastSwitch[player] or 0) < 0.2 then
+			return
+		end
+		lastSwitch[player] = now
 		if action == "ignition" then
 			local on = vehicle:GetAttribute("Ignition") ~= true
 			vehicle:SetAttribute("Ignition", on)
@@ -988,27 +1019,35 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			local on = vehicle:GetAttribute("Choke") ~= true
 			vehicle:SetAttribute("Choke", on)
 			notify(if on then "Choke pulled out." else "Choke pushed in.")
+		elseif action == "kick" then
+			beginStart(true)
+		end
+	end
+
+	local kit = kits[vehicle]
+	if kit then
+		Switches.attach(kit, vehicle, function(player, action)
+			-- Only the owner flips switches, and not while someone else sits on the bike.
+			if vehicle:GetAttribute("OwnerUserId") == player.UserId then
+				flip(player, action)
+			end
+		end)
+	end
+
+	;(connections :: any)[#connections + 1] = controlRemote.OnServerEvent:Connect(function(player, action, value)
+		local character = player.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if not humanoid or seat.Occupant ~= humanoid then return end
+		if action == "ignition" or action == "fuel" or action == "choke" or action == "kick" then
+			flip(player, action)
 		elseif action == "engine" then
 			if drivetrain.isRunning() then
 				drivetrain.stop()
 				crankingUntil = 0
 				lastRunning = false
 				vehicle:SetAttribute("Stalled", false)
-			elseif vehicle:GetAttribute("Ignition") ~= true then
-				notify("Ignition is off. Press I first.")
-			elseif health <= 0 then
-				notify("Engine wrecked. Rebuild it in the garage (M).")
-			elseif drivetrain.isSeized() then
-				notify("Engine seized from overheating. Let it cool down first.")
-			elseif gear ~= 0 and not centrifugal and not automatic and not input.clutch then
-				notify("In gear: hold the clutch (Shift) or select neutral to start.")
-			elseif os.clock() < crankingUntil then
-				return
 			else
-				-- The starter turns the engine over for a moment first; a cold engine takes longer.
-				local cold = math.clamp((90 - lastTemperature) / 70, 0, 1)
-				crankingUntil = os.clock() + 0.5 + 0.9 * cold
-				vehicle:SetAttribute("Cranking", true)
+				beginStart(false)
 			end
 			vehicle:SetAttribute("EngineRunning", drivetrain.isRunning())
 		elseif action == "input" and typeof(value) == "table" then
@@ -1648,7 +1687,7 @@ local function spawnFor(player: Player, id: any, controlRemote: RemoteEvent): (b
 			seat:Sit(humanoid)
 		end
 	end)
-	return true, spec.name .. " is ready. To start: I ignition, T fuel tap, C choke if cold, neutral, then F."
+	return true, spec.name .. " is ready. To start: I ignition, T fuel tap, C choke if cold, neutral, then F (or K to kick)."
 end
 
 local function getRemote(folder: Instance, name: string): RemoteEvent

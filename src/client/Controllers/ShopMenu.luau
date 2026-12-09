@@ -13,6 +13,7 @@ local Theme = require(script.Parent.Theme)
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local VehicleRoster = require(Shared:WaitForChild("VehicleDefinitions"):WaitForChild("VehicleRoster"))
 local Upgrades = require(Shared:WaitForChild("Progression"):WaitForChild("Upgrades"))
+local PartPreview = require(script.Parent:WaitForChild("PartPreview"))
 local Unlocks = require(Shared:WaitForChild("Progression"):WaitForChild("Unlocks"))
 
 local ShopMenu = {}
@@ -83,14 +84,15 @@ function ShopMenu.start(): { open: (any?) -> () }
 	}, card)
 
 	local state: { selected: any } = { selected = nil }
-	local rows: { { upgrade: any, name: TextLabel, pips: TextLabel, info: TextLabel, buy: TextButton } } = {}
+	local rows: { { upgrade: any, preview: PartPreview.Preview, name: TextLabel, pips: TextLabel, info: TextLabel, buy: TextButton } } = {}
 	for index, upgrade in ipairs(Upgrades.list) do
 		local row = Theme.panelFrame({
 			Position = UDim2.fromOffset(216, 144 + (index - 1) * 41), Size = UDim2.fromOffset(490, 37),
 			BackgroundColor3 = Theme.raised,
 		}, window)
+		local preview = PartPreview.new(row, UDim2.fromOffset(31, 31), UDim2.fromOffset(3, 3))
 		local name = Theme.text({
-			Position = UDim2.fromOffset(12, 3), Size = UDim2.fromOffset(190, 16), Text = upgrade.name, TextSize = 13,
+			Position = UDim2.fromOffset(40, 3), Size = UDim2.fromOffset(160, 16), Text = upgrade.name, TextSize = 13,
 			Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left,
 		}, row)
 		local pips = Theme.text({
@@ -98,7 +100,7 @@ function ShopMenu.start(): { open: (any?) -> () }
 			TextColor3 = Theme.amber, TextXAlignment = Enum.TextXAlignment.Left,
 		}, row)
 		local info = Theme.text({
-			Position = UDim2.fromOffset(12, 19), Size = UDim2.fromOffset(330, 15), TextSize = 10,
+			Position = UDim2.fromOffset(40, 19), Size = UDim2.fromOffset(302, 15), TextSize = 10,
 			TextColor3 = Theme.muted, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
 		}, row)
 		local buy = Theme.button({
@@ -109,7 +111,7 @@ function ShopMenu.start(): { open: (any?) -> () }
 				remote:FireServer("buy", state.selected.id, upgrade.id)
 			end
 		end)
-		rows[index] = { upgrade = upgrade, name = name, pips = pips, info = info, buy = buy }
+		rows[index] = { upgrade = upgrade, preview = preview, name = name, pips = pips, info = info, buy = buy }
 	end
 
 	local status = Theme.text({
@@ -202,8 +204,14 @@ function ShopMenu.start(): { open: (any?) -> () }
 			local max = #row.upgrade.prices
 			local price = Upgrades.price(row.upgrade, spec.category, level)
 			local blocked = if price then Upgrades.blocked(row.upgrade, paid) else nil
-			row.pips.Text = string.rep("■", level) .. string.rep("□", max - level)
-			row.info.Text = blocked or (if waiting > 0 then `{waiting} in your bag: fit it at the garage workbench` else row.upgrade.effect)
+			local fitted = Upgrades.partName(row.upgrade, level)
+			local nextPart = if price then Upgrades.partName(row.upgrade, level + 1) else nil
+			row.preview.set(row.upgrade.id, math.min(level + 1, max))
+			row.pips.Text = fitted
+			row.pips.Size = UDim2.fromOffset(150, 16)
+			row.pips.Position = UDim2.fromOffset(200, 3)
+			row.info.Text = blocked or (if waiting > 0 then `{waiting} in your bag: fit it at the garage workbench`
+				elseif nextPart then `Next: {nextPart}. {row.upgrade.effect}` else row.upgrade.effect)
 			row.info.TextColor3 = if blocked then Theme.amber else Theme.muted
 			row.buy.Text = if not price then "FULLY UPGRADED" elseif blocked then "LOCKED" else `BUY  {price} rub`
 			row.buy.BackgroundColor3 = if price and not blocked and rubles >= price then Theme.red else Theme.panel

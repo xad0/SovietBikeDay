@@ -6,6 +6,8 @@ export type Upgrade = {
 	name: string,
 	effect: string,
 	prices: { number }, -- rubles for levels 1, 2, 3 on a motorcycle
+	parts: { string }, -- what is actually fitted at levels 1, 2, 3
+	stock: string, -- what the bike has at level 0
 	-- Level n of this upgrade needs level n of each listed upgrade first.
 	needs: { [string]: string }?, -- upgrade id -> reason shown to the player
 }
@@ -18,20 +20,28 @@ Upgrades.startingRubles = 150
 Upgrades.studsPerRuble = 12
 
 Upgrades.list = {
-	{ id = "cooling", name = "Cooling fins", effect = "+18% cooling airflow", prices = { 60, 130, 260 } },
-	{ id = "carb", name = "Carburettor jets", effect = "+3% power per level", prices = { 70, 150, 280 } },
+	{ id = "cooling", name = "Cooling fins", effect = "+18% cooling airflow", prices = { 60, 130, 260 },
+		stock = "Standard fins", parts = { "Finned head", "Deep-finned head", "Finned head and oil cooler" } },
+	{ id = "carb", name = "Carburettor", effect = "+3% power per level", prices = { 70, 150, 280 },
+		stock = "Stock carburettor", parts = { "16 mm carburettor", "19 mm carburettor", "24 mm racing carburettor" } },
 	{
-		id = "engine", name = "Engine rebore", effect = "+10% power, runs hotter", prices = { 150, 320, 600 },
+		id = "engine", name = "Cylinder kit", effect = "+10% power per size, runs hotter", prices = { 150, 320, 600 },
+		stock = "Stock cylinder", parts = { "70 cc cylinder", "90 cc cylinder", "110 cc cylinder" },
 		needs = { cooling = "A bigger bore needs cooling fins" },
 	},
 	{
-		id = "exhaust", name = "Tuned exhaust", effect = "+4% power, more revs", prices = { 100, 220, 420 },
+		id = "exhaust", name = "Exhaust", effect = "+4% power, more revs", prices = { 100, 220, 420 },
+		stock = "Stock silencer", parts = { "Sport silencer", "Expansion chamber", "Racing megaphone" },
 		needs = { carb = "A freer exhaust needs re-jetting" },
 	},
-	{ id = "gearing", name = "Big sprocket", effect = "+5% top gearing", prices = { 80, 180, 340 } },
-	{ id = "brakes", name = "Brakes", effect = "+17% stopping power", prices = { 90, 190, 360 } },
-	{ id = "suspension", name = "Suspension", effect = "More travel and damping", prices = { 90, 190, 360 } },
-	{ id = "tyres", name = "Tyres", effect = "More grip", prices = { 70, 150, 300 } },
+	{ id = "gearing", name = "Rear sprocket", effect = "+5% top gearing", prices = { 80, 180, 340 },
+		stock = "Stock sprocket", parts = { "40 tooth sprocket", "44 tooth sprocket", "48 tooth sprocket" } },
+	{ id = "brakes", name = "Brakes", effect = "+17% stopping power", prices = { 90, 190, 360 },
+		stock = "Drum brake", parts = { "Front disc", "Large front disc", "Drilled disc and caliper" } },
+	{ id = "suspension", name = "Shock absorbers", effect = "More travel and damping", prices = { 90, 190, 360 },
+		stock = "Stock shocks", parts = { "Sprung shocks", "Long sprung shocks", "Gas shocks" } },
+	{ id = "tyres", name = "Tyres", effect = "More grip", prices = { 70, 150, 300 },
+		stock = "Road tyres", parts = { "Block tread tyres", "Deep tread tyres", "Knobbly tyres" } },
 } :: { Upgrade }
 
 local CATEGORY_PRICE: { [string]: number } = { Mopeds = 0.6, Motorcycles = 1, Sidecars = 1.3 }
@@ -43,6 +53,11 @@ function Upgrades.find(id: any): Upgrade?
 		end
 	end
 	return nil
+end
+
+-- The part fitted at a level, e.g. "90 cc cylinder".
+function Upgrades.partName(upgrade: Upgrade, level: number): string
+	return if level <= 0 then upgrade.stock else upgrade.parts[math.min(level, #upgrade.parts)]
 end
 
 -- Price of the next level, or nil when fully upgraded.

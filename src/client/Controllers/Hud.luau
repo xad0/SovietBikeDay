@@ -291,7 +291,7 @@ function Hud.create()
 		if model:GetAttribute("EngineBraking") == true then
 			brakeTag.Text = "ENGINE BRAKING: wears the engine"
 		elseif not running and health > 0 then
-			brakeTag.Text = "START: I ignition, T fuel, C choke (cold only), neutral or clutch in, then F"
+			brakeTag.Text = "START: I ignition, T fuel, C choke (cold only), neutral or clutch in, then F or K (kickstarter)"
 		else
 			brakeTag.Text = ""
 		end
