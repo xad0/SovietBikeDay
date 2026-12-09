@@ -102,6 +102,49 @@ function Upgrades.powerMultiplier(tuning: Tuning?): number
 	return (1 + 0.1 * level("engine")) * (1 + 0.04 * level("exhaust")) * (1 + 0.03 * level("carb"))
 end
 
+local BRANDS: { [string]: { string } } = {
+	cooling = { "Neris", "Nemunas", "Dubysa" },
+	carb = { "Vilnis", "Aušra", "Švyturys" },
+	engine = { "Baltija", "Kuršis", "Dainava" },
+	exhaust = { "Tauras", "Griaustinis", "Perkūnas" },
+	gearing = { "Sakalas", "Erelis", "Vanagas" },
+	brakes = { "Stabdys", "Sargas", "Plienas" },
+	suspension = { "Banga", "Lingė", "Vėtra" },
+	tyres = { "Kelias", "Takas", "Žygis" },
+}
+
+export type TierInfo = { brand: string, name: string, pros: { string }, cons: { string } }
+
+-- A tier as a part of its own: maker, name, and what it helps and what it makes worse.
+-- Every line here matches what the engine model really does with that level.
+function Upgrades.tierInfo(upgrade: Upgrade, tier: number, vehicleId: string?): TierInfo
+	local id = upgrade.id
+	local pros: { string }, cons: { string } = {}, {}
+	if id == "cooling" then
+		pros = { `+{18 * tier}% cooling airflow`, "Engine stays cooler when riding hard" }
+	elseif id == "carb" then
+		pros = { `+{3 * tier}% power` }
+		cons = { "Burns hotter, so the engine heats faster" }
+	elseif id == "engine" then
+		pros = { `+{10 * tier}% power` }
+		cons = { "Runs much hotter", `Needs tier {tier} cooling fins first` }
+	elseif id == "exhaust" then
+		pros = { `+{4 * tier}% power`, `Pulls {150 * tier} rpm higher before the limit` }
+		cons = { "Adds heat", `Needs tier {tier} carburettor first` }
+	elseif id == "gearing" then
+		pros = { `+{5 * tier}% top speed` }
+		cons = { "Slower pull away from a stop" }
+	elseif id == "brakes" then
+		pros = { `+{17 * tier}% stopping power` }
+	elseif id == "suspension" then
+		pros = { `+{10 * tier}% wheel travel`, "Settles faster after bumps" }
+		cons = { "Firmer, stiffer damping" }
+	elseif id == "tyres" then
+		pros = { `+{8 * tier}% grip when braking`, `+{6 * tier}% tighter cornering` }
+	end
+	return { brand = BRANDS[id][tier], name = Upgrades.partName(upgrade, tier, vehicleId), pros = pros, cons = cons }
+end
+
 -- nil when the next level of this upgrade may be fitted, otherwise the reason it may not.
 function Upgrades.blocked(upgrade: Upgrade, tuning: Tuning?, targetLevel: number?): string?
 	local current = if tuning then tuning[upgrade.id] or 0 else 0

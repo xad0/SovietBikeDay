@@ -41,7 +41,13 @@ function PartPreview.new(parent: Instance, size: UDim2, position: UDim2): Previe
 
 	local connection = RunService.RenderStepped:Connect(function(dt)
 		local gui = if model then frame:FindFirstAncestorWhichIsA("ScreenGui") else nil
-		if model and gui and gui.Enabled and frame.AbsoluteSize.X > 0 then
+		local shownOnScreen = gui ~= nil and gui.Enabled and frame.AbsoluteSize.X > 0
+		local parent = frame.Parent
+		while shownOnScreen and parent and parent:IsA("GuiObject") do
+			shownOnScreen = (parent :: GuiObject).Visible
+			parent = parent.Parent
+		end
+		if model and shownOnScreen then
 			angle += dt * 0.9
 			aim()
 		end

@@ -90,40 +90,50 @@ function ShopMenu.start(): { open: (any?) -> () }
 		ScrollingDirection = Enum.ScrollingDirection.Y,
 	}, window)
 	Theme.make("UIGridLayout", {
-		CellSize = UDim2.fromOffset(238, 196), CellPadding = UDim2.fromOffset(8, 8), SortOrder = Enum.SortOrder.LayoutOrder,
+		CellSize = UDim2.fromOffset(238, 250), CellPadding = UDim2.fromOffset(8, 8), SortOrder = Enum.SortOrder.LayoutOrder,
 	}, grid)
 	Theme.make("UIPadding", { PaddingLeft = UDim.new(0, 2), PaddingTop = UDim.new(0, 2), PaddingBottom = UDim.new(0, 8) }, grid)
 
-	local rows: { { upgrade: any, preview: PartPreview.Preview, pips: TextLabel, info: TextLabel, tiers: { TextButton } } } = {}
+	-- Every tier of every part is a card of its own: its own maker, name, look and trade-offs.
+	local rows: { { upgrade: any, tier: number, frame: Frame, button: TextButton, preview: PartPreview.Preview } } = {}
 	for index, upgrade in ipairs(Upgrades.list) do
-		local row = Theme.panelFrame({ LayoutOrder = index, BackgroundColor3 = Theme.raised }, grid)
-		local preview = PartPreview.new(row, UDim2.fromOffset(64, 64), UDim2.fromOffset(8, 8))
-		Theme.text({
-			Position = UDim2.fromOffset(80, 8), Size = UDim2.fromOffset(150, 20), Text = upgrade.name, TextSize = 15,
-			Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left,
-		}, row)
-		local pips = Theme.text({
-			Position = UDim2.fromOffset(80, 30), Size = UDim2.fromOffset(150, 40), TextSize = 12, TextWrapped = true,
-			TextColor3 = Theme.amber, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
-		}, row)
-		local info = Theme.text({
-			Position = UDim2.fromOffset(8, 76), Size = UDim2.fromOffset(222, 44), TextSize = 11, TextWrapped = true,
-			TextColor3 = Theme.muted, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
-		}, row)
-		local tiers: { TextButton } = {}
 		for tier = 1, #upgrade.prices do
+			local row = Theme.panelFrame({ LayoutOrder = index * 10 + tier, BackgroundColor3 = Theme.raised }, grid)
+			local preview = PartPreview.new(row, UDim2.fromOffset(72, 72), UDim2.fromOffset(8, 8))
+			Theme.text({
+				Position = UDim2.fromOffset(88, 6), Size = UDim2.fromOffset(142, 14), TextSize = 10,
+				TextColor3 = Theme.muted, TextXAlignment = Enum.TextXAlignment.Left,
+				Text = string.upper(upgrade.name) .. "  ·  TIER " .. tier,
+			}, row)
+			local brand = Theme.text({
+				Position = UDim2.fromOffset(88, 22), Size = UDim2.fromOffset(142, 16), TextSize = 12,
+				Font = Enum.Font.GothamBold, TextColor3 = Theme.amber, TextXAlignment = Enum.TextXAlignment.Left,
+			}, row)
+			local name = Theme.text({
+				Position = UDim2.fromOffset(88, 38), Size = UDim2.fromOffset(142, 42), TextSize = 14,
+				Font = Enum.Font.GothamBold, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
+				TextYAlignment = Enum.TextYAlignment.Top,
+			}, row)
+			local pros = Theme.text({
+				Position = UDim2.fromOffset(10, 88), Size = UDim2.fromOffset(218, 54), TextSize = 12, TextWrapped = true,
+				TextColor3 = Theme.green, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
+			}, row)
+			local cons = Theme.text({
+				Position = UDim2.fromOffset(10, 144), Size = UDim2.fromOffset(218, 54), TextSize = 12, TextWrapped = true,
+				TextColor3 = Theme.red, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
+			}, row)
 			local button = Theme.button({
-				Position = UDim2.fromOffset(8 + (tier - 1) * 74, 126), Size = UDim2.fromOffset(70, 60), TextSize = 12,
-				TextWrapped = true, Text = "",
+				Position = UDim2.fromOffset(8, 202), Size = UDim2.fromOffset(222, 40), TextSize = 13, Text = "",
 			}, row)
 			button.Activated:Connect(function()
 				if state.selected then
 					remote:FireServer("buy", state.selected.id, upgrade.id, tier)
 				end
 			end)
-			tiers[tier] = button
+			local entry = { upgrade = upgrade, tier = tier, frame = row, button = button, preview = preview,
+				brand = brand, name = name, pros = pros, cons = cons }
+			table.insert(rows, entry :: any)
 		end
-		rows[index] = { upgrade = upgrade, preview = preview, pips = pips, info = info, tiers = tiers }
 	end
 
 	local status = Theme.text({
@@ -211,24 +221,40 @@ function ShopMenu.start(): { open: (any?) -> () }
 		end
 
 		for _, row in ipairs(rows) do
+			local tier = row.tier
 			local level = (paid[row.upgrade.id] or 0) :: number
 			local waiting = (bag[row.upgrade.id] or 0) :: number
-			local max = #row.upgrade.prices
-			row.preview.set(row.upgrade.id, math.min(level + 1, max), spec.id)
-			row.pips.Text = Upgrades.partName(row.upgrade, level, spec.id)
-			row.info.Text = if waiting > 0 then `{waiting} in your bag: fit it at the garage workbench. {row.upgrade.effect}` else row.upgrade.effect
-			for tier, button in ipairs(row.tiers) do
-				local price = Upgrades.price(row.upgrade, spec.category, tier - 1)
-				if tier <= level then
-					button.Text = `TIER {tier}\nOWNED`
-					button.BackgroundColor3 = Theme.green
-				elseif not price or Upgrades.blocked(row.upgrade, paid, tier) then
-					button.Text = `TIER {tier}\nLOCKED`
-					button.BackgroundColor3 = Theme.panel
-				else
-					button.Text = `TIER {tier}\n{price} rub`
-					button.BackgroundColor3 = if rubles >= price then Theme.red else Theme.panel
-				end
+			local info = Upgrades.tierInfo(row.upgrade, tier, spec.id)
+			local entry: any = row
+			row.preview.set(row.upgrade.id, tier, spec.id)
+			entry.brand.Text = info.brand
+			entry.name.Text = info.name
+			entry.pros.Text = "+ " .. table.concat(info.pros, "\n+ ")
+			entry.cons.Text = if #info.cons > 0 then "− " .. table.concat(info.cons, "\n− ") else "− Nothing worse"
+			entry.cons.TextColor3 = if #info.cons > 0 then Theme.red else Theme.muted
+			local price = Upgrades.price(row.upgrade, spec.category, tier - 1)
+			row.frame.BackgroundColor3 = if level == tier then Color3.fromRGB(46, 70, 44) else Theme.raised
+			if level == tier then
+				row.button.Text = if waiting > 0 then "IN YOUR BAG · fit at workbench" else "FITTED · YOURS"
+				row.button.BackgroundColor3 = Theme.green
+			elseif level > tier then
+				row.button.Text = "YOU HAVE A BETTER ONE"
+				row.button.BackgroundColor3 = Theme.panel
+			elseif not price then
+				row.button.Text = "UNAVAILABLE"
+				row.button.BackgroundColor3 = Theme.panel
+			elseif Upgrades.blocked(row.upgrade, paid, tier) then
+				row.button.Text = Upgrades.blocked(row.upgrade, paid, tier) :: string
+				row.button.TextSize = 10
+				row.button.TextWrapped = true
+				row.button.BackgroundColor3 = Theme.panel
+			else
+				row.button.TextSize = 13
+				row.button.Text = `BUY  {price} rub`
+				row.button.BackgroundColor3 = if rubles >= price then Theme.red else Theme.panel
+			end
+			if level >= tier or not Upgrades.blocked(row.upgrade, paid, tier) then
+				row.button.TextSize = 13
 			end
 		end
 	end
