@@ -28,16 +28,16 @@ local metersPerStud = 0.28
 local reverseSpeedLimit = 5
 local throttleResponse = 5 -- how fast the twist grip opens, in full turns per second
 local maxSteerDegrees = 28
-local steerResponse = 9 -- how fast the handlebars move towards the rider's input, in full locks per second
-local steerReturn = 12 -- and how fast they come back to centre when the rider lets go or reverses
-local steerSpeedFade = 0.55 -- how much of the lock is lost by the time the bike is at full speed (fast bikes twitch otherwise)
-local yawSmoothing = 12 -- how quickly the turn rate follows the handlebars; removes the stepped feel of a held key
+local steerResponse = 14 -- how fast the handlebars move towards the rider's input, in full locks per second
+local steerReturn = 16 -- and how fast they come back to centre when the rider lets go or reverses
+local steerSpeedFade = 0.3 -- how much of the lock is lost by the time the bike is at full speed (fast bikes twitch otherwise)
+local yawSmoothing = 20 -- how quickly the turn rate follows the handlebars; removes the stepped feel of a held key
 -- Wheelies: hold X with the throttle open, clutch out, in gear. The balance point is about 40 degrees.
 local wheelieMaxAngle = 1.15 -- past this the bike loops out
 local wheelieGravity = 6.2 -- pulls the front back down, per radian
 local wheelieDamping = 2.4
 local wheelieLift = 5.6 -- angular acceleration at full throttle in first gear on a strong bike
-local maxYawRate = 1.7 -- radians per second at low speed
+local maxYawRate = 2.4 -- radians per second at low speed
 
 local kilometersPerHourPerStudPerSecond = 0.28 * 3.6
 local wheelRadiusUnits = 0.775
@@ -1391,7 +1391,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		steerPosition += (wantedSteer - steerPosition) * (1 - math.exp(-steerRate * deltaTime))
 		local rolling = math.clamp(speed / 8, -1, 1)
 		local grip = 1 + 0.06 * (tuning.tyres or 0)
-		local yawRate = maxYawRate * grip * (1 - 0.55 * math.clamp(math.abs(speed) / 50, 0, 1) / grip)
+		local yawRate = maxYawRate * grip * (1 - 0.3 * math.clamp(math.abs(speed) / 50, 0, 1) / grip)
 		-- Tyres only give so much sideways force: a = speed x turn rate cannot exceed grip x g.
 		-- Past that the bike runs wide instead of turning tighter, and it leans to match.
 		local turnRate = steerPosition * rolling * yawRate
@@ -1400,7 +1400,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		if math.abs(turnRate) * 4.5 > metersPerSecond then
 			turnRate = math.sign(turnRate) * metersPerSecond / 4.5
 		end
-		local lateralLimit = grip * 9.81 * 0.85
+		local lateralLimit = grip * 9.81 * 1.05
 		if metersPerSecond * math.abs(turnRate) > lateralLimit then
 			turnRate = math.sign(turnRate) * lateralLimit / metersPerSecond
 		end
@@ -1410,7 +1410,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		-- The bike faces +Z, so a right turn is a negative rotation about +Y.
 		targetYaw -= turnRate * deltaTime
 		-- Lean angle that balances the cornering force: tan(lean) = lateral acceleration / g.
-		local targetRoll = if spec.sidecar then 0 else math.clamp(math.atan(metersPerSecond * turnRate / 9.81), -math.rad(40), math.rad(40))
+		local targetRoll = if spec.sidecar then 0 else math.clamp(math.atan(metersPerSecond * turnRate / 9.81), -math.rad(48), math.rad(48))
 		-- A critically damped spring: the lean eases in and out as one smooth curve, with no overshoot,
 		-- instead of switching on and off with the keys.
 		local leanFrequency = 7
