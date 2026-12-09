@@ -160,7 +160,7 @@ function WorkbenchMenu.start(openShop: (any?) -> ())
 				row.fit.Text = "NO PART"
 				row.fit.BackgroundColor3 = Theme.panel
 			else
-				local blocked = Upgrades.blocked(row.upgrade, tuning)
+				local blocked = Upgrades.blocked(row.upgrade, tuning, math.min((tuning[row.upgrade.id] or 0) + waiting, #row.upgrade.prices))
 				row.info.Text = blocked or `{waiting} in your bag. {row.upgrade.effect}`
 				row.info.TextColor3 = if blocked then Theme.amber else Theme.cream
 				row.fit.Text = if blocked then "LOCKED" elseif not onLift then "NEEDS LIFT" else "FIT PART"

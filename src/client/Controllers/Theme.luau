@@ -73,7 +73,7 @@ function Theme.fitScale(target: GuiObject, designWidth: number, designHeight: nu
 		local camera = workspace.CurrentCamera
 		if camera then
 			local view = camera.ViewportSize
-			scale.Scale = math.clamp(math.min(view.X / designWidth, view.Y / designHeight), 0.45, 1)
+			scale.Scale = math.clamp(math.min(view.X / designWidth, view.Y / designHeight), 0.45, 1.25)
 		end
 	end
 	local camera = workspace.CurrentCamera

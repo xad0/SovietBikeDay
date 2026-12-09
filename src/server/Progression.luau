@@ -273,7 +273,8 @@ local function paidLevels(profile: Profile, vehicleId: string): Tuning
 end
 
 -- Buying puts the part in the bag; it only works on the bike once it is fitted at the workbench.
-function Progression.buy(player: Player, vehicleId: string, category: string, upgradeId: any): (boolean, string)
+-- A higher tier can be bought straight away: only that tier is paid for, the lower ones are skipped.
+function Progression.buy(player: Player, vehicleId: string, category: string, upgradeId: any, tier: any): (boolean, string)
 	local profile = profiles[player]
 	local upgrade = Upgrades.find(upgradeId)
 	if not profile or not upgrade then
@@ -284,11 +285,15 @@ function Progression.buy(player: Player, vehicleId: string, category: string, up
 	end
 	local levels = paidLevels(profile, vehicleId)
 	local current = levels[upgrade.id] or 0
-	local price = Upgrades.price(upgrade, category, current)
+	local target = if type(tier) == "number" and tier == math.floor(tier) then tier else current + 1
+	if target > #upgrade.prices or target <= current then
+		return false, if current >= #upgrade.prices then "Already fully upgraded." else "You already have that tier or better."
+	end
+	local price = Upgrades.price(upgrade, category, target - 1)
 	if not price then
 		return false, "Already fully upgraded."
 	end
-	local blocked = Upgrades.blocked(upgrade, levels)
+	local blocked = Upgrades.blocked(upgrade, levels, target)
 	if blocked then
 		return false, blocked
 	end
@@ -297,11 +302,12 @@ function Progression.buy(player: Player, vehicleId: string, category: string, up
 	end
 	profile.rubles -= price
 	local stock = profile.stock[vehicleId] or {}
-	stock[upgrade.id] = (stock[upgrade.id] or 0) + 1
+	-- The bag counts levels above what is fitted, so a jump of two adds two and fits in one go.
+	stock[upgrade.id] = (stock[upgrade.id] or 0) + (target - current)
 	profile.stock[vehicleId] = stock
 	profile.dirty = true
 	publish(player, profile)
-	return true, `{upgrade.name} level {current + 1} bought. Fit it at the workbench in your garage.`
+	return true, `{upgrade.name} level {target} bought. Fit it at the workbench in your garage.`
 end
 
 -- Fits one bagged part. The caller checks that the player is at the workbench.
@@ -318,17 +324,17 @@ function Progression.install(player: Player, vehicleId: string, upgradeId: any):
 		return false, `You have no {upgrade.name} to fit. Buy one at the parts shop.`
 	end
 	local tuning = profile.vehicles[vehicleId] or {}
-	local blocked = Upgrades.blocked(upgrade, tuning)
+	local stock = profile.stock[vehicleId] :: { [string]: number }
+	-- Everything in the bag for this part goes on together, so a skipped tier is never fitted.
+	local level = math.min((tuning[upgrade.id] or 0) + stock[upgrade.id], #upgrade.prices)
+	local blocked = Upgrades.blocked(upgrade, tuning, level)
 	if blocked then
 		return false, blocked
 	end
-	local stock = profile.stock[vehicleId] :: { [string]: number }
-	local left = stock[upgrade.id] - 1
-	stock[upgrade.id] = if left > 0 then left else nil
+	stock[upgrade.id] = nil
 	if next(stock) == nil then
 		profile.stock[vehicleId] = nil
 	end
-	local level = (tuning[upgrade.id] or 0) + 1
 	tuning[upgrade.id] = level
 	profile.vehicles[vehicleId] = tuning
 	profile.dirty = true

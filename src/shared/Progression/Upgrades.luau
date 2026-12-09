@@ -103,14 +103,15 @@ function Upgrades.powerMultiplier(tuning: Tuning?): number
 end
 
 -- nil when the next level of this upgrade may be fitted, otherwise the reason it may not.
-function Upgrades.blocked(upgrade: Upgrade, tuning: Tuning?): string?
+function Upgrades.blocked(upgrade: Upgrade, tuning: Tuning?, targetLevel: number?): string?
 	local current = if tuning then tuning[upgrade.id] or 0 else 0
+	local wanted = targetLevel or current + 1
 	for needId, reason in pairs(upgrade.needs or {}) do
 		local have = if tuning then tuning[needId] or 0 else 0
-		if have < current + 1 then
+		if have < wanted then
 			local other = Upgrades.find(needId)
 			local name = if other then other.name else needId
-			return `{reason}: {name} level {current + 1} first`
+			return `{reason}: {name} level {wanted} first`
 		end
 	end
 	return nil

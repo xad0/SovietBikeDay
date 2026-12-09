@@ -28,9 +28,9 @@ function ShopMenu.start(): { open: (any?) -> () }
 	local gui = Theme.screen("PartsShop", 6)
 	local window = Theme.panelFrame({
 		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(720, 500), Visible = false, Active = true,
+		Size = UDim2.fromOffset(980, 640), Visible = false, Active = true,
 	}, gui)
-	Theme.fitScale(window, 760, 540)
+	Theme.fitScale(window, 1020, 680)
 
 	Theme.text({
 		Position = UDim2.fromOffset(18, 10), Size = UDim2.fromOffset(200, 30), Text = "PARTS SHOP",
@@ -48,14 +48,14 @@ function ShopMenu.start(): { open: (any?) -> () }
 		TextColor3 = Theme.muted, TextXAlignment = Enum.TextXAlignment.Left,
 	}, window)
 	local list = Theme.make("ScrollingFrame", {
-		Position = UDim2.fromOffset(14, 72), Size = UDim2.fromOffset(190, 372), BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(14, 72), Size = UDim2.fromOffset(190, 520), BackgroundTransparency = 1,
 		BorderSizePixel = 0, ScrollBarThickness = 5, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
 	}, window)
 	Theme.make("UIListLayout", { Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder }, list)
 
 	-- Right side: the engine card, then the parts.
 	local card = Theme.panelFrame({
-		Position = UDim2.fromOffset(216, 52), Size = UDim2.fromOffset(490, 84), BackgroundColor3 = Theme.raised,
+		Position = UDim2.fromOffset(216, 52), Size = UDim2.fromOffset(750, 84), BackgroundColor3 = Theme.raised,
 	}, window)
 	local vehicleName = Theme.text({
 		Position = UDim2.fromOffset(14, 8), Size = UDim2.fromOffset(300, 22), Font = Enum.Font.GothamBlack,
@@ -70,52 +70,64 @@ function ShopMenu.start(): { open: (any?) -> () }
 		TextColor3 = Theme.muted, TextXAlignment = Enum.TextXAlignment.Left,
 	}, card)
 	local healthText = Theme.text({
-		Position = UDim2.fromOffset(330, 8), Size = UDim2.fromOffset(146, 16), TextSize = 11,
+		Position = UDim2.fromOffset(590, 8), Size = UDim2.fromOffset(146, 16), TextSize = 11,
 		Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left,
 	}, card)
 	local healthTrack = Theme.make("Frame", {
-		Position = UDim2.fromOffset(330, 28), Size = UDim2.fromOffset(146, 7), BackgroundColor3 = Theme.panel, BorderSizePixel = 0,
+		Position = UDim2.fromOffset(590, 28), Size = UDim2.fromOffset(146, 7), BackgroundColor3 = Theme.panel, BorderSizePixel = 0,
 	}, card)
 	Theme.round(healthTrack, 4)
 	local healthFill = Theme.make("Frame", { Size = UDim2.fromScale(1, 1), BorderSizePixel = 0 }, healthTrack)
 	Theme.round(healthFill, 4)
 	local rebuild = Theme.button({
-		Position = UDim2.fromOffset(330, 44), Size = UDim2.fromOffset(146, 30), TextSize = 11, BackgroundColor3 = Theme.panel, Text = "",
+		Position = UDim2.fromOffset(590, 44), Size = UDim2.fromOffset(146, 30), TextSize = 11, BackgroundColor3 = Theme.panel, Text = "",
 	}, card)
 
 	local state: { selected: any } = { selected = nil }
-	local rows: { { upgrade: any, preview: PartPreview.Preview, name: TextLabel, pips: TextLabel, info: TextLabel, buy: TextButton } } = {}
+	local grid = Theme.make("ScrollingFrame", {
+		Position = UDim2.fromOffset(216, 146), Size = UDim2.fromOffset(750, 450), BackgroundTransparency = 1,
+		BorderSizePixel = 0, ScrollBarThickness = 8, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+	}, window)
+	Theme.make("UIGridLayout", {
+		CellSize = UDim2.fromOffset(238, 196), CellPadding = UDim2.fromOffset(8, 8), SortOrder = Enum.SortOrder.LayoutOrder,
+	}, grid)
+	Theme.make("UIPadding", { PaddingLeft = UDim.new(0, 2), PaddingTop = UDim.new(0, 2), PaddingBottom = UDim.new(0, 8) }, grid)
+
+	local rows: { { upgrade: any, preview: PartPreview.Preview, pips: TextLabel, info: TextLabel, tiers: { TextButton } } } = {}
 	for index, upgrade in ipairs(Upgrades.list) do
-		local row = Theme.panelFrame({
-			Position = UDim2.fromOffset(216, 144 + (index - 1) * 41), Size = UDim2.fromOffset(490, 37),
-			BackgroundColor3 = Theme.raised,
-		}, window)
-		local preview = PartPreview.new(row, UDim2.fromOffset(31, 31), UDim2.fromOffset(3, 3))
-		local name = Theme.text({
-			Position = UDim2.fromOffset(40, 3), Size = UDim2.fromOffset(160, 16), Text = upgrade.name, TextSize = 13,
+		local row = Theme.panelFrame({ LayoutOrder = index, BackgroundColor3 = Theme.raised }, grid)
+		local preview = PartPreview.new(row, UDim2.fromOffset(64, 64), UDim2.fromOffset(8, 8))
+		Theme.text({
+			Position = UDim2.fromOffset(80, 8), Size = UDim2.fromOffset(150, 20), Text = upgrade.name, TextSize = 15,
 			Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left,
 		}, row)
 		local pips = Theme.text({
-			Position = UDim2.fromOffset(200, 3), Size = UDim2.fromOffset(60, 16), TextSize = 12,
-			TextColor3 = Theme.amber, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
+			Position = UDim2.fromOffset(80, 30), Size = UDim2.fromOffset(150, 40), TextSize = 12, TextWrapped = true,
+			TextColor3 = Theme.amber, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
 		}, row)
 		local info = Theme.text({
-			Position = UDim2.fromOffset(40, 19), Size = UDim2.fromOffset(302, 15), TextSize = 10,
-			TextColor3 = Theme.muted, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
+			Position = UDim2.fromOffset(8, 76), Size = UDim2.fromOffset(222, 44), TextSize = 11, TextWrapped = true,
+			TextColor3 = Theme.muted, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
 		}, row)
-		local buy = Theme.button({
-			Position = UDim2.new(1, -140, 0, 4), Size = UDim2.fromOffset(130, 29), TextSize = 12, Text = "",
-		}, row)
-		buy.Activated:Connect(function()
-			if state.selected then
-				remote:FireServer("buy", state.selected.id, upgrade.id)
-			end
-		end)
-		rows[index] = { upgrade = upgrade, preview = preview, name = name, pips = pips, info = info, buy = buy }
+		local tiers: { TextButton } = {}
+		for tier = 1, #upgrade.prices do
+			local button = Theme.button({
+				Position = UDim2.fromOffset(8 + (tier - 1) * 74, 126), Size = UDim2.fromOffset(70, 60), TextSize = 12,
+				TextWrapped = true, Text = "",
+			}, row)
+			button.Activated:Connect(function()
+				if state.selected then
+					remote:FireServer("buy", state.selected.id, upgrade.id, tier)
+				end
+			end)
+			tiers[tier] = button
+		end
+		rows[index] = { upgrade = upgrade, preview = preview, pips = pips, info = info, tiers = tiers }
 	end
 
 	local status = Theme.text({
-		Position = UDim2.fromOffset(216, 474), Size = UDim2.fromOffset(490, 20), TextSize = 12,
+		Position = UDim2.fromOffset(216, 606), Size = UDim2.fromOffset(750, 22), TextSize = 12,
 		TextColor3 = Theme.cream, TextXAlignment = Enum.TextXAlignment.Left,
 	}, window)
 
@@ -129,7 +141,7 @@ function ShopMenu.start(): { open: (any?) -> () }
 
 	for index, spec in ipairs(VehicleRoster) do
 		local button = Theme.button({
-			Size = UDim2.fromOffset(180, 32), LayoutOrder = index, TextSize = 12, Text = spec.name,
+			Size = UDim2.fromOffset(180, 36), LayoutOrder = index, TextSize = 13, Text = spec.name,
 			TextTruncate = Enum.TextTruncate.AtEnd,
 		}, list)
 		button.Activated:Connect(function()
@@ -202,19 +214,22 @@ function ShopMenu.start(): { open: (any?) -> () }
 			local level = (paid[row.upgrade.id] or 0) :: number
 			local waiting = (bag[row.upgrade.id] or 0) :: number
 			local max = #row.upgrade.prices
-			local price = Upgrades.price(row.upgrade, spec.category, level)
-			local blocked = if price then Upgrades.blocked(row.upgrade, paid) else nil
-			local fitted = Upgrades.partName(row.upgrade, level, spec.id)
-			local nextPart = if price then Upgrades.partName(row.upgrade, level + 1, spec.id) else nil
 			row.preview.set(row.upgrade.id, math.min(level + 1, max), spec.id)
-			row.pips.Text = fitted
-			row.pips.Size = UDim2.fromOffset(150, 16)
-			row.pips.Position = UDim2.fromOffset(200, 3)
-			row.info.Text = blocked or (if waiting > 0 then `{waiting} in your bag: fit it at the garage workbench`
-				elseif nextPart then `Next: {nextPart}. {row.upgrade.effect}` else row.upgrade.effect)
-			row.info.TextColor3 = if blocked then Theme.amber else Theme.muted
-			row.buy.Text = if not price then "FULLY UPGRADED" elseif blocked then "LOCKED" else `BUY  {price} rub`
-			row.buy.BackgroundColor3 = if price and not blocked and rubles >= price then Theme.red else Theme.panel
+			row.pips.Text = Upgrades.partName(row.upgrade, level, spec.id)
+			row.info.Text = if waiting > 0 then `{waiting} in your bag: fit it at the garage workbench. {row.upgrade.effect}` else row.upgrade.effect
+			for tier, button in ipairs(row.tiers) do
+				local price = Upgrades.price(row.upgrade, spec.category, tier - 1)
+				if tier <= level then
+					button.Text = `TIER {tier}\nOWNED`
+					button.BackgroundColor3 = Theme.green
+				elseif not price or Upgrades.blocked(row.upgrade, paid, tier) then
+					button.Text = `TIER {tier}\nLOCKED`
+					button.BackgroundColor3 = Theme.panel
+				else
+					button.Text = `TIER {tier}\n{price} rub`
+					button.BackgroundColor3 = if rubles >= price then Theme.red else Theme.panel
+				end
+			end
 		end
 	end
 

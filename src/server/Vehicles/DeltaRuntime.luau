@@ -1744,13 +1744,13 @@ function DeltaRuntime.start()
 	local controlRemote = getRemote(remotes, "DeltaControl")
 	local garageRemote = getRemote(remotes, "Garage")
 
-	garageRemote.OnServerEvent:Connect(function(player, action, id, upgradeId)
+	garageRemote.OnServerEvent:Connect(function(player, action, id, upgradeId, tier)
 		if action == "buy" then
 			local spec = findSpec(id)
 			if not spec then
 				return
 			end
-			local ok, message = Progression.buy(player, spec.id, spec.category, upgradeId)
+			local ok, message = Progression.buy(player, spec.id, spec.category, upgradeId, tier)
 			local vehicle = owned[player]
 			if ok and vehicle and vehicle:GetAttribute("VehicleId") == spec.id then
 				vehicle:SetAttribute("Tuning", HttpService:JSONEncode(Progression.tuning(player, spec.id)))
