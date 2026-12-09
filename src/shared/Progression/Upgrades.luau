@@ -103,14 +103,14 @@ function Upgrades.powerMultiplier(tuning: Tuning?): number
 end
 
 local BRANDS: { [string]: { string } } = {
-	cooling = { "Neris", "Nemunas", "Dubysa" },
-	carb = { "Vilnis", "Aušra", "Švyturys" },
-	engine = { "Baltija", "Kuršis", "Dainava" },
-	exhaust = { "Tauras", "Griaustinis", "Perkūnas" },
-	gearing = { "Sakalas", "Erelis", "Vanagas" },
-	brakes = { "Stabdys", "Sargas", "Plienas" },
-	suspension = { "Banga", "Lingė", "Vėtra" },
-	tyres = { "Kelias", "Takas", "Žygis" },
+	cooling = { "FinCool", "AirStream", "Frostline" },
+	carb = { "JetMaster", "FlowTune", "Venturi" },
+	engine = { "BoreMax", "TorqueWorks", "Powerhead" },
+	exhaust = { "QuietPipe", "ResoTune", "BlastWorks" },
+	gearing = { "GearUp", "LongStride", "Overdrive" },
+	brakes = { "StopTech", "DiscLock", "ClampForce" },
+	suspension = { "SpringRide", "DampTech", "GasGlide" },
+	tyres = { "GripLine", "TreadWorks", "KnobGrip" },
 }
 
 export type TierInfo = { brand: string, name: string, pros: { string }, cons: { string } }
