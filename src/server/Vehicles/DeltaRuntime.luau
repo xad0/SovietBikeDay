@@ -982,7 +982,9 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 	local capacity = if spec.sidecar then 19 elseif centrifugal then 4 else 13
 	local fuel, plug, clutchWear = capacity, 0, 0
 	-- 6 V battery (starter, lights), chain slack and rear tyre pressure.
-	local battery, chainSlack, tyre = 80, 0, 100
+	-- Mopeds had no battery: a flywheel magneto ran the lights, so they only shine while the engine runs.
+	local hasBattery = not centrifugal
+	local battery, chainSlack, tyre = if hasBattery then 80 else 0, 0, 100
 	local chainWarned, punctureWarned, batteryWarned = false, false, false
 	do
 		local rider = ownerPlayer()
@@ -997,6 +999,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 	vehicle:SetAttribute("Fuel", math.floor(fuel * 10) / 10)
 	vehicle:SetAttribute("PlugFouling", math.floor(plug))
 	vehicle:SetAttribute("ClutchWear", math.floor(clutchWear))
+	vehicle:SetAttribute("HasBattery", hasBattery)
 	vehicle:SetAttribute("Battery", math.floor(battery))
 	vehicle:SetAttribute("ChainSlack", math.floor(chainSlack))
 	vehicle:SetAttribute("TyrePressure", math.floor(tyre))
@@ -1130,7 +1133,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		lastSwitch[player] = nil
 	end)
 
-	-- The starter motor (F) and the kickstarter (K) both go through the same checks.
+	-- Every bike starts on the kickstarter (F, or clicking the lever). There is no electric starter.
 	local function beginStart(kick: boolean)
 		if drivetrain.isRunning() then
 			if kick then
@@ -1146,8 +1149,6 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			notify("The tank is empty. Refuel at the petrol station or a farm fuel depot.")
 		elseif plug >= 85 then
 			notify("The spark plug is wet and fouled. Clean it (P) before starting.")
-		elseif not kick and battery < 12 then
-			notify("The battery is flat: the starter only clicks. Use the kickstarter (K).")
 		elseif gear ~= 0 and not centrifugal and not automatic and not input.clutch then
 			notify("In gear: hold the clutch (Shift) or select neutral to start.")
 		elseif os.clock() < crankingUntil then
@@ -1158,10 +1159,6 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			-- The engine turns over for a moment first; a cold engine takes longer, and a kick is slower than the starter.
 			local cold = math.clamp((90 - lastTemperature) / 70, 0, 1)
 			crankingUntil = os.clock() + (if kick then 0.4 + 1.1 * cold else 0.5 + 0.9 * cold)
-			if not kick then
-				-- A cold engine is stiff and the starter drains more.
-				battery = math.max(0, battery - (4 + 6 * cold))
-			end
 			vehicle:SetAttribute("Cranking", true)
 			if kick then
 				vehicle:SetAttribute("KickCount", ((vehicle:GetAttribute("KickCount") :: number?) or 0) + 1)
@@ -1228,7 +1225,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 				lastRunning = false
 				vehicle:SetAttribute("Stalled", false)
 			else
-				beginStart(false)
+				beginStart(true)
 			end
 			vehicle:SetAttribute("EngineRunning", drivetrain.isRunning())
 		elseif action == "plug" then
@@ -1346,7 +1343,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		if standDown then
 			input.throttle, input.steer, input.wheelie = 0, 0, false
 		end
-		headlight.Enabled = occupant ~= nil and battery > 0 and (drivetrain.isRunning() or Workspace:GetAttribute("Night") == true)
+		headlight.Enabled = occupant ~= nil and (if hasBattery then battery > 0 and (drivetrain.isRunning() or Workspace:GetAttribute("Night") == true) else drivetrain.isRunning())
 		if not occupant or os.clock() - lastInputAt > 0.5 then
 			input.throttle = 0
 			input.steer = 0
@@ -1600,10 +1597,10 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 				end
 			end
 			-- Battery: the generator charges it above fast idle; lights and the starter drain it.
-			if result.running and result.rpm > drivetrain.idle * 1.4 then
+			if hasBattery and result.running and result.rpm > drivetrain.idle * 1.4 then
 				battery = math.min(100, battery + 0.5 * deltaTime)
 			end
-			if headlight.Enabled then
+			if hasBattery and headlight.Enabled then
 				battery = math.max(0, battery - (if result.running and result.rpm > drivetrain.idle * 1.4 then 0 else 0.3) * deltaTime)
 			end
 			-- Chain: stretches with every stud ridden, and faster when it is hammered or hauled up on one wheel.
@@ -1633,9 +1630,9 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 				elseif chainSlack < 40 then
 					chainWarned = false
 				end
-				if battery < 20 and not batteryWarned then
+				if hasBattery and battery < 20 and not batteryWarned then
 					batteryWarned = true
-					notify("The battery is low. Keep the revs up to charge it, or kick-start.")
+					notify("The battery is low. Keep the revs up to charge it; the lights dim without it.")
 				elseif battery > 35 then
 					batteryWarned = false
 				end
@@ -2081,7 +2078,7 @@ local function spawnFor(player: Player, id: any, controlRemote: RemoteEvent): (b
 			seat:Sit(humanoid)
 		end
 	end)
-	return true, spec.name .. " is ready. To start: I ignition, T fuel tap, C choke if cold, neutral, then F (or K to kick)."
+	return true, spec.name .. " is ready. To start: I ignition, T fuel tap, C choke if cold, neutral, then F to kickstart."
 end
 
 local function getRemote(folder: Instance, name: string): RemoteEvent

@@ -14,7 +14,7 @@ local SettingsMenu = {}
 local CONTROLS = {
 	"W / S  throttle and brake       A / D  steer",
 	"I  ignition     T  fuel tap     C  choke (cold engine)",
-	"F  starter      K  kickstarter  Shift  clutch",
+	"F  kickstart    Shift  clutch",
 	"E / Q  shift up and down        G  automatic (where fitted)",
 	"Space  get off      M  garage menu      R  bike lift",
 	"P  this menu",

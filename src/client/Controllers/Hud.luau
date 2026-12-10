@@ -185,7 +185,7 @@ function Hud.create()
 	}, keys)
 	local lines = {
 		{ "I", "Ignition on / off" }, { "T", "Fuel tap open / shut" }, { "C", "Choke (cold starts)" },
-		{ "F", "Start / stop engine" }, { "W  S", "Throttle / brake" }, { "A  D", "Steer" },
+		{ "F", "Kickstart / stop engine" }, { "W  S", "Throttle / brake" }, { "A  D", "Steer" },
 		{ "Shift", "Clutch (hold)" }, { "E  Q", "Gear up / down (with clutch)" },
 		{ "G", "Automatic gears" }, { "X", "Wheelie (hold, with throttle)" }, { "B", "Kickstand" }, { "P", "Clean spark plug (engine off)" }, { "Space", "Get off" },
 	}
@@ -305,8 +305,11 @@ function Hud.create()
 		local battery = (model:GetAttribute("Battery") or 0) :: number
 		local chainSlack = (model:GetAttribute("ChainSlack") or 0) :: number
 		local tyrePressure = (model:GetAttribute("TyrePressure") or 100) :: number
-		wearText2.Text = `BATTERY {battery}%   CHAIN {100 - chainSlack}%   TYRE {if tyrePressure < 100 then "FLAT " .. tyrePressure .. "%" else "ok"}`
-		wearText2.TextColor3 = if battery < 12 or chainSlack >= 80 or tyrePressure < 50 then Theme.red elseif battery < 30 or chainSlack >= 60 or tyrePressure < 100 then Theme.amber else Theme.muted
+		local hasBattery = model:GetAttribute("HasBattery") == true
+		local powerText = if hasBattery then "BATTERY " .. battery .. "%" else "MAGNETO"
+		local tyreText = if tyrePressure < 100 then "FLAT " .. tyrePressure .. "%" else "ok"
+		wearText2.Text = `{powerText}   CHAIN {100 - chainSlack}%   TYRE {tyreText}`
+		wearText2.TextColor3 = if (hasBattery and battery < 12) or chainSlack >= 80 or tyrePressure < 50 then Theme.red elseif (hasBattery and battery < 30) or chainSlack >= 60 or tyrePressure < 100 then Theme.amber else Theme.muted
 		local ignition = model:GetAttribute("Ignition") == true
 		local fuelTap = model:GetAttribute("FuelTap") == true
 		local choke = model:GetAttribute("Choke") == true
@@ -319,7 +322,7 @@ function Hud.create()
 		if model:GetAttribute("EngineBraking") == true then
 			brakeTag.Text = "ENGINE BRAKING: wears the engine"
 		elseif not running and health > 0 then
-			brakeTag.Text = "START: I ignition, T fuel, C choke (cold only), neutral or clutch in, then F or K (kickstarter). P cleans the plug."
+			brakeTag.Text = "START: I ignition, T fuel, C choke (cold only), neutral or clutch in, then F to kickstart. P cleans the plug."
 		else
 			brakeTag.Text = ""
 		end
