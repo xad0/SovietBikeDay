@@ -1,4 +1,5 @@
 --!strict
+local Players = game:GetService("Players")
 -- Riding interface, in three separate pieces:
 --   speedometer (bottom right): speed, gear, gearbox mode, clutch and a rev bar
 --   engine panel (beside it): what the engine is doing, its health and its temperature
@@ -112,7 +113,7 @@ function Hud.create()
 		Position = UDim2.new(0, 0, 0.6, 0), Size = UDim2.new(1, 0, 0, 30),
 		Font = Enum.Font.GothamBlack, TextSize = 28, Text = "0",
 	}, dial)
-	Theme.text({
+	local unitText = Theme.text({
 		Position = UDim2.new(0, 0, 0.78, 0), Size = UDim2.new(1, 0, 0, 14),
 		TextSize = 10, TextColor3 = Theme.muted, Text = "km/h",
 	}, dial)
@@ -239,7 +240,9 @@ function Hud.create()
 		local automatic = model:GetAttribute("AutoGears") == true
 		shown += (speed - shown) * 0.2
 		needle.Rotation = -SWEEP / 2 + SWEEP * math.clamp(shown / DIAL_MAX, 0, 1)
-		speedText.Text = tostring(speed)
+		local mph = Players.LocalPlayer:GetAttribute("UseMph") == true
+		speedText.Text = tostring(if mph then math.floor(speed * 0.621371 + 0.5) else speed)
+		unitText.Text = if mph then "mph" else "km/h"
 		gearText.Text = if gear == 0 then "N" else tostring(gear)
 		gearText.TextColor3 = if gear == 0 then Theme.green else Theme.cream
 		modeLamp.Text = if automatic then "AUTO" else "MANUAL"

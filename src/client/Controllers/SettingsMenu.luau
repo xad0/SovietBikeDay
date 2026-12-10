@@ -3,6 +3,7 @@
 -- Opens with the SETTINGS button (bottom left) or the P key. Settings last for the session.
 
 local ContextActionService = game:GetService("ContextActionService")
+local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 
 local Theme = require(script.Parent.Theme)
@@ -115,6 +116,14 @@ function SettingsMenu.start()
 		if camera then
 			camera.FieldOfView = fov
 		end
+	end)
+
+	local units = Theme.button({ Position = UDim2.fromOffset(250, 206), Size = UDim2.fromOffset(160, 24), Text = "SPEED: KM/H", TextSize = 11 }, window)
+	units.Activated:Connect(function()
+		local player = Players.LocalPlayer
+		local mph = player:GetAttribute("UseMph") ~= true
+		player:SetAttribute("UseMph", mph)
+		units.Text = if mph then "SPEED: MPH" else "SPEED: KM/H"
 	end)
 
 	Theme.text({
