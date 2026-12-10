@@ -954,6 +954,77 @@ local function homesteads(folder)
 	return count
 end
 
+-- A stone well with a little roof, bucket and crank.
+local function well(folder, cf)
+	local m = model(folder, "Well")
+	local ring = post(m, "Ring", 3.2, 5, cf * CFrame.new(0, 1.6, 0), rgb(128, 124, 114), Enum.Material.Cobblestone)
+	local water = post(m, "Water", 0.2, 3.6, cf * CFrame.new(0, 2.8, 0), rgb(40, 56, 62), Enum.Material.Glass, false)
+	water.Transparency = 0.2
+	for _, x in ipairs({ -2.2, 2.2 }) do
+		part(m, "Upright", Vector3.new(0.45, 7, 0.45), cf * CFrame.new(x, 6, 0), DARK_WOOD, Enum.Material.Wood)
+	end
+	local drum = part(m, "Drum", Vector3.new(5, 0.5, 0.5), cf * CFrame.new(0, 8, 0), WOOD, Enum.Material.Wood, false)
+	drum.Shape = Enum.PartType.Cylinder
+	gable(m, 7, 6, 2.2, cf * CFrame.new(0, 9.3, 0) * CFrame.Angles(0, math.pi / 2, 0), rgb(112, 114, 110), Enum.Material.CorrodedMetal)
+	post(m, "Bucket", 1.2, 1.1, cf * CFrame.new(1.2, 5.6, 0), rgb(120, 122, 124), Enum.Material.Metal, false)
+	part(m, "Rope", Vector3.new(0.1, 3.4, 0.1), cf * CFrame.new(1.2, 7.4, 0), rgb(160, 140, 96), Enum.Material.Fabric, false)
+	return m
+end
+
+-- Hamlets: three to five houses grouped round a shared yard and a well, set back from the lane,
+-- with a lane-side track so the cluster reads as a real farming hamlet and not a row of single houses.
+local function hamlets(folder)
+	local spots = {
+		{ "R4", 2, 0.5, 1 }, { "R5", 4, 0.5, -1 }, { "R6", 2, 0.5, 1 }, { "R7", 5, 0.5, 1 }, { "R8", 2, 0.5, -1 },
+		{ "R9", 3, 0.5, 1 }, { "R10", 4, 0.5, -1 }, { "R11", 5, 0.4, 1 }, { "R12", 2, 0.5, 1 }, { "R13", 3, 0.5, -1 },
+		{ "R14", 2, 0.5, 1 }, { "R15", 2, 0.5, -1 }, { "R3", 2, 0.8, 1 }, { "R2", 8, 0.4, -1 },
+	}
+	local layout = {
+		{ -62, 0 }, { 0, -6 }, { 62, 0 }, { -30, 70 }, { 34, 72 },
+	}
+	local built = 0
+	for index, spot in ipairs(spots) do
+		local frame = openSpot(spot[1], spot[2], spot[3], spot[4], 30, 105)
+		if frame then
+			local base = (groundAt(frame.Position.X, frame.Position.Z)) or frame.Position.Y
+			local houses = 3 + index % 3
+			for house = 1, houses do
+				local cell = layout[house]
+				local at = snap(frame, cell[1], cell[2])
+				if at and math.abs(at.Position.Y - base) < 7 then
+					built += 1
+					local m = model(folder, "HamletHouse")
+					local home = if (index + house) % 3 == 0 then HouseModels.timber(index + house) elseif (index + house) % 3 == 1 then HouseModels.cottage(index + house) else HouseModels.brick(index + house)
+					home:PivotTo(at * CFrame.new(0, 1, 2) * CFrame.Angles(0, ((index * 7 + house * 3) % 5 - 2) * 0.08, 0) * home:GetPivot())
+					home.Parent = m
+					-- Own fence line and a tree behind each house
+					for x = -24, 24, 2 do
+						if math.abs(x) > 4 then
+							part(m, "Picket", Vector3.new(0.5, 3.2, 0.25), at * CFrame.new(x, 1.4, -22), WOOD, Enum.Material.WoodPlanks, false)
+						end
+					end
+					local treeAt = (at * CFrame.new(random:NextNumber(-12, 12), 0, 24)).Position
+					local treeY = groundAt(treeAt.X, treeAt.Z)
+					if treeY then
+						tree(m, Vector3.new(treeAt.X, treeY, treeAt.Z), if house % 2 == 0 then "Birch" else "Oak", true)
+					end
+				end
+			end
+			local wellAt = snap(frame, 0, 36)
+			if wellAt then
+				well(folder, wellAt)
+			end
+			-- Hay and a firewood stack for the yard
+			local hayAt = snap(frame, 74, 40)
+			if hayAt then
+				hayStack(folder, hayAt * CFrame.new(0, -0.3, 0))
+			end
+			task.wait()
+		end
+	end
+	return built
+end
+
 -- The grey grade and sky are set in WorldBootstrap; only the sun position is kept here.
 local function atmosphere()
 	Lighting.ClockTime = 10.5 -- flat overcast morning light
@@ -1037,7 +1108,7 @@ function CountrysideScenery.build()
 			table.insert(occupied, { x = x, z = z, radius = radius })
 		end,
 	})
-	local homes = homesteads(folder)
+	local homes = homesteads(folder) + hamlets(folder)
 	hayFields(folder)
 	local trees = forests(folder) + woods(folder)
 	verges(folder)
