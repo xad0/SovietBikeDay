@@ -1005,6 +1005,21 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 	local automatic = false
 	local lastShiftAt = 0
 	local headlight = vehicle:FindFirstChild("Headlight", true) :: SpotLight
+	-- Dust, mud or spray thrown up by the rear wheel.
+	local dustAnchor = Instance.new("Attachment")
+	dustAnchor.Name = "DustAnchor"
+	dustAnchor.Parent = root
+	local dust = Instance.new("ParticleEmitter")
+	dust.Name = "WheelSpray"
+	dust.Rate = 0
+	dust.Lifetime = NumberRange.new(0.6, 1.1)
+	dust.Speed = NumberRange.new(4, 9)
+	dust.SpreadAngle = Vector2.new(25, 25)
+	dust.EmissionDirection = Enum.NormalId.Back
+	dust.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 2.4) })
+	dust.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.55), NumberSequenceKeypoint.new(1, 1) })
+	dust.Acceleration = Vector3.new(0, 2, 0)
+	dust.Parent = dustAnchor
 	local brakeLight = vehicle:FindFirstChild("BrakeLight", true) :: PointLight
 	local function buildDrivetrain()
 		return Drivetrain.new({
@@ -1266,9 +1281,13 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		end
 		groundParams.FilterDescendantsInstances = ignored
 		local flatForward = Vector3.new(math.sin(targetYaw), 0, math.cos(targetYaw))
+		local rearMaterial: Enum.Material? = nil
 		local function groundHeight(along: number): number?
 			local origin = root.Position + flatForward * along + Vector3.new(0, 2, 0)
 			local hit = Workspace:Raycast(origin, Vector3.new(0, -8, 0), groundParams)
+			if hit and along < 0 then
+				rearMaterial = hit.Material
+			end
 			return if hit then hit.Position.Y else nil
 		end
 		local frontHeight = groundHeight(wheelBaseStuds / 2)
@@ -1539,6 +1558,25 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		local carry = rollVelocity + leanFrequency * offset
 		roll = targetRoll + (offset + carry * deltaTime) * decay
 		rollVelocity = (rollVelocity - leanFrequency * carry * deltaTime) * decay
+		-- Loose ground throws dust (mud when wet) behind the rear wheel; wet tarmac throws fine spray at speed.
+		local wetness = (Workspace:GetAttribute("Wetness") :: number?) or 0
+		local loose = rearMaterial == Enum.Material.Ground or rearMaterial == Enum.Material.Grass or rearMaterial == Enum.Material.Mud
+			or rearMaterial == Enum.Material.Sand or rearMaterial == Enum.Material.Rock or rearMaterial == Enum.Material.LeafyGrass
+		local sprayRate = 0
+		if occupant and not airborne and rearHeight and math.abs(speed) > 4 then
+			if loose then
+				sprayRate = math.clamp(math.abs(speed) * 0.9, 0, 45)
+				dust.Color = ColorSequence.new(if wetness > 0.3 or rearMaterial == Enum.Material.Mud then Color3.fromRGB(74, 58, 44) else Color3.fromRGB(150, 132, 104))
+			elseif wetness > 0.3 and math.abs(speed) > 25 then
+				sprayRate = math.clamp((math.abs(speed) - 25) * 0.7, 0, 22)
+				dust.Color = ColorSequence.new(Color3.fromRGB(190, 196, 200))
+			end
+		end
+		dust.Rate = sprayRate
+		if rearHeight then
+			dustAnchor.WorldPosition = Vector3.new(root.Position.X, rearHeight + 0.3, root.Position.Z) - flatForward * (wheelBaseStuds / 2)
+		end
+
 		-- Weight transfer: the nose dives under braking and lifts under power.
 		local longitudinal = if occupant then math.clamp((speed - lastSpeed) / deltaTime, -35, 25) else 0
 		lastSpeed = speed
