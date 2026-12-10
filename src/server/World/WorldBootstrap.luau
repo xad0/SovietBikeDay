@@ -115,6 +115,7 @@ function WorldBootstrap.start(): CFrame
 		return vehicleSpawnCFrame
 	end
 	configureCountrysideLighting()
+	require(script.Parent.DayCycle).start()
 
 	BuildingManager.clearLegacyBuildings()
 	RoadGenerator.clear()

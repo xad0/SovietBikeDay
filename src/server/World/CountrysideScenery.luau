@@ -1033,7 +1033,6 @@ end
 
 -- The grey grade and sky are set in WorldBootstrap; only the sun position is kept here.
 local function atmosphere()
-	Lighting.ClockTime = 10.5 -- flat overcast morning light
 	Lighting.GeographicLatitude = 55
 end
 

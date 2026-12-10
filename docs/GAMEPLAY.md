@@ -28,3 +28,6 @@ All audio lives in `src/shared/Audio/SoundBank.luau` (free Roblox library sounds
 - Every bike in range has an engine loop pitched by its real RPM, with a starter chug, a wind-down when it stalls, rev limiter cut-outs and a rough run when the engine is worn.
 - Gear changes, ignition / fuel tap / choke clicks, crashes and jump landings, the workbench, the bike lift, the parts shop and purchases all have sounds, and countryside birds play quietly in the background.
 - A sound that fails to load is named in the Output window (`[Sounds] ... did not load`); change its id in `SoundBank.luau`.
+
+## Day and night
+A full day lasts 24 minutes of real time, starting at the overcast morning. Light, fog and ambient colour follow the sun with a warm dusk and dawn and a dark blue night. Headlights come on with the engine.
