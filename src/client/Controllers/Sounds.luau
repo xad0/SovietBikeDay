@@ -24,6 +24,8 @@ type VehicleAudio = {
 	model: Model,
 	seat: BasePart,
 	engine: Sound,
+	tone: EqualizerSoundEffect,
+	brightness: number,
 	pitchScale: number,
 	seed: number,
 	speed: number,
@@ -37,7 +39,7 @@ local Sounds = {}
 local ENGINE_RANGE = 320 -- engines further than this are paused
 local ONE_SHOT_RANGE = 260
 local tracked: { [Model]: VehicleAudio } = {}
-local groups: { Engines: SoundGroup?, Effects: SoundGroup?, Ambience: SoundGroup? } = {}
+local groups: { [string]: SoundGroup } = {}
 local started = false
 local levels: { [string]: number } = { Master = 1, Engines = 1, Effects = 1, Ambience = 1 }
 
@@ -158,6 +160,8 @@ local function attachVehicle(seat: Instance)
 	local audio: VehicleAudio = {
 		model = model,
 		seat = seat,
+		tone = tone,
+		brightness = brightness,
 		engine = engine,
 		pitchScale = (0.9 + (hash % 21) / 100) * voice,
 		seed = hash,
@@ -265,9 +269,9 @@ local function updateEngine(audio: VehicleAudio, deltaTime: number, focus: Vecto
 	audio.volume += (targetVolume - audio.volume) * blend
 	engine.PlaybackSpeed = math.max(audio.speed, 0.1)
 	engine.Volume = audio.volume
-	local tone = engine:FindFirstChild("EngineTone") :: EqualizerSoundEffect?
-	if tone then
-		tone.HighGain = -14 + (tone:GetAttribute("Brightness") or 0) + 12 * math.clamp((audio.speed - 0.7) / 0.9, 0, 1)
+	local gain = -14 + audio.brightness + 12 * math.clamp((audio.speed - 0.7) / 0.9, 0, 1)
+	if math.abs(audio.tone.HighGain - gain) > 0.1 then
+		audio.tone.HighGain = gain
 	end
 
 	if targetVolume == 0 and audio.volume < 0.01 then

@@ -59,7 +59,15 @@ local function sweepModel(model: Model): string?
 end
 
 local function sweepFolder(folder: Instance, counts: { [string]: number })
+	local visited = 0
 	for _, child in ipairs(folder:GetChildren()) do
+		visited += 1
+		if visited % 150 == 0 then
+			task.wait()
+		end
+		if child:GetAttribute("Tree") == true then
+			continue -- trees are planted clear of roads already
+		end
 		if child:IsA("Model") then
 			-- Plot folders hold several models; a Model that is itself a whole prop is judged as one.
 			local result = sweepModel(child)

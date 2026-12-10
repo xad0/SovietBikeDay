@@ -35,7 +35,7 @@ function TunedParts.attach(kit: VehicleDetails.Kit, model: Model)
 	local function apply()
 		folder:ClearAllChildren()
 		local encoded = model:GetAttribute("Tuning")
-		local tuning: { [string]: number } = if type(encoded) == "string" then HttpService:JSONDecode(encoded) else {}
+		local tuning: { [string]: number } = if type(encoded) == "string" then (select(2, pcall(HttpService.JSONDecode, HttpService, encoded)) or {}) else {}
 		for _, upgrade in ipairs(Upgrades.list) do
 			local level = tuning[upgrade.id] or 0
 			local cc = if upgrade.id == "engine" then Upgrades.cylinderCc(model:GetAttribute("VehicleId") :: string?, level) else nil

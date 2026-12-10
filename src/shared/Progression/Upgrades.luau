@@ -74,7 +74,7 @@ local CYLINDERS: { [string]: { number } } = {
 -- Size in cc of the cylinder at a level (0 is stock), or nil for a bike with no listed size.
 function Upgrades.cylinderCc(vehicleId: string?, level: number): number?
 	local sizes = if vehicleId then CYLINDERS[vehicleId] else nil
-	return if sizes then sizes[math.clamp(level, 0, 3) + 1] else nil
+	return if sizes then sizes[math.floor(math.clamp(level, 0, 3)) + 1] else nil
 end
 
 -- The part fitted at a level, e.g. "90 cc cylinder". Pass the bike so cylinder kits get its real sizes.

@@ -485,7 +485,7 @@ local function forests(folder)
 						if isClear(spot.X, spot.Z, 5) then
 							local y = groundAt(spot.X, spot.Z)
 							if y then
-								tree(folder, Vector3.new(spot.X, y, spot.Z), pickKind(id), true)
+								tree(folder, Vector3.new(spot.X, y, spot.Z), pickKind(id), count < 700)
 								count += 1
 								if count % 25 == 0 then
 									task.wait()
@@ -578,7 +578,9 @@ end
 
 local function woods(folder)
 	local count = 0
+	local fullTrees = 0
 	for clump = 1, 120 do
+		local clumpCount = 0
 		local cx, cz = random:NextNumber(-4700, 4700), random:NextNumber(-4700, 4700)
 		-- Each wood has its own mix: birch groves, dark spruce, pine or old oaks.
 		local mix = random:NextNumber()
@@ -587,7 +589,7 @@ local function woods(folder)
 			local angle, distance = random:NextNumber(0, math.pi * 2), math.sqrt(random:NextNumber()) * 190
 			local x, z = cx + math.cos(angle) * distance, cz + math.sin(angle) * distance
 			local key = math.floor(x / 14) * 10000 + math.floor(z / 14)
-			if count < 3800 and not grid[key] and isClear(x, z, 8) then
+			if clumpCount < 32 and not grid[key] and isClear(x, z, 8) then
 				local y = groundAt(x, z)
 				if y then
 					grid[key] = true
@@ -603,9 +605,13 @@ local function woods(folder)
 						kind = if roll < 0.55 then "Oak" elseif roll < 0.8 then "Birch" else "Pine"
 					end
 					-- Woods near a road show their detail; the far interior uses the lighter version.
-					local full = RoadClearance.nearest(x, z, 160) < 160
+					local full = fullTrees < 700 and RoadClearance.nearest(x, z, 60) < 60
+					if full then
+						fullTrees += 1
+					end
 					tree(folder, Vector3.new(x, y, z), kind, full)
 					count += 1
+					clumpCount += 1
 					if count % 2 == 0 then
 						local fx, fz = x + random:NextNumber(-9, 9), z + random:NextNumber(-9, 9)
 						local fy = groundAt(fx, fz)
@@ -613,7 +619,7 @@ local function woods(folder)
 							TreeModels.undergrowth(folder, Vector3.new(fx, fy, fz), random)
 						end
 					end
-					if count % 20 == 0 then
+					if count % 40 == 0 then
 						task.wait()
 					end
 				end

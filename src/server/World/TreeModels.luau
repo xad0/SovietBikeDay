@@ -22,6 +22,7 @@ local function part(parent, name, size, cf, color, material, collide)
 	p.Material = material
 	p.CanCollide = collide == true
 	p.CanTouch = false
+	p.CanQuery = collide == true
 	p.CastShadow = collide == true or name ~= "Leaves"
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
@@ -209,6 +210,7 @@ function TreeModels.build(folder, kind, position, rand, full)
 	local m = Instance.new("Model")
 	m.Name = kind
 	m.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+	m:SetAttribute("Tree", true)
 	local holder = Instance.new("Model")
 	builder(holder, rand, full)
 	-- Build around the origin, then move the lot into place in one go.
@@ -235,7 +237,8 @@ function TreeModels.undergrowth(folder, position, rand)
 	elseif roll < 0.7 then
 		local m = limb(folder, position, position + Vector3.new(0, rand:NextNumber(1.6, 3), 0), rand:NextNumber(1.8, 2.8), rgb(112, 84, 58), WOOD, true)
 		m.Name = "Stump"
-		limb(folder, position + Vector3.new(0, 0.2, 0), position + Vector3.new(0, 0.3, 0), m.Size.Y * 0.8, rgb(196, 160, 112), WOOD, false)
+		local height = m.Size.X
+		limb(folder, position + Vector3.new(0, height - 0.05, 0), position + Vector3.new(0, height + 0.05, 0), m.Size.Y * 0.85, rgb(196, 160, 112), WOOD, false)
 	elseif roll < 0.88 then
 		local length = rand:NextNumber(10, 18)
 		local a = (spin * CFrame.new(-length / 2, 0.9, 0)).Position

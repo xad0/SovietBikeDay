@@ -134,7 +134,7 @@ function SettingsMenu.start()
 	end)
 
 	local opener = Theme.button({
-		Position = UDim2.new(0, 12, 1, -44), Size = UDim2.fromOffset(96, 30), Text = "SETTINGS  (P)", TextSize = 11,
+		Position = if UserInputService.TouchEnabled then UDim2.new(1, -108, 0, 12) else UDim2.new(0, 12, 1, -44), Size = UDim2.fromOffset(96, 30), Text = "SETTINGS  (P)", TextSize = 11,
 		BackgroundColor3 = Theme.panel,
 	}, gui)
 	opener.Activated:Connect(toggle)

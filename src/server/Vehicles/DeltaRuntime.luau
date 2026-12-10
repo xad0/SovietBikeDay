@@ -1529,12 +1529,16 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		-- The bike faces +Z, so a right turn is a negative rotation about +Y.
 		targetYaw -= turnRate * deltaTime
 		-- Lean angle that balances the cornering force: tan(lean) = lateral acceleration / g.
-		local targetRoll = if spec.sidecar then 0 elseif standDown then math.rad(-12) else math.clamp(math.atan(metersPerSecond * demandedTurn / 9.81), -math.rad(48), math.rad(48))
+		local targetRoll = if spec.sidecar then 0 elseif standDown then math.rad(-12) else math.clamp(math.atan(speed * metersPerStud * demandedTurn / 9.81), -math.rad(48), math.rad(48))
 		-- A critically damped spring: the lean eases in and out as one smooth curve, with no overshoot,
 		-- instead of switching on and off with the keys.
 		local leanFrequency = 22 -- settles in about a fifth of a second, so the lean keeps up with the bars
-		rollVelocity += (leanFrequency * leanFrequency * (targetRoll - roll) - 2 * leanFrequency * rollVelocity) * deltaTime
-		roll += rollVelocity * deltaTime
+		-- Exact step of a critically damped spring, stable at any frame time (a slow server frame cannot make it explode).
+		local decay = math.exp(-leanFrequency * deltaTime)
+		local offset = roll - targetRoll
+		local carry = rollVelocity + leanFrequency * offset
+		roll = targetRoll + (offset + carry * deltaTime) * decay
+		rollVelocity = (rollVelocity - leanFrequency * carry * deltaTime) * decay
 		-- Weight transfer: the nose dives under braking and lifts under power.
 		local longitudinal = if occupant then math.clamp((speed - lastSpeed) / deltaTime, -35, 25) else 0
 		lastSpeed = speed
