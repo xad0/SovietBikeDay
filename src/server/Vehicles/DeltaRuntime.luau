@@ -16,6 +16,28 @@ local VehicleRoster = require(ReplicatedStorage.Shared.VehicleDefinitions.Vehicl
 local VehicleDetails = require(script.Parent.VehicleDetails)
 local TunedParts = require(script.Parent.TunedParts)
 local Switches = require(script.Parent.Switches)
+local TorusMesh = require(script.Parent.TorusMesh)
+
+-- Smooth tyre and rim rings, built once in the background; wheels fall back to plain parts until ready.
+task.spawn(function()
+	TorusMesh.prepare("Tyre", 0.655, 0.12, 0.09, 64, 16)
+	TorusMesh.prepare("Rim", 0.54, 0.05, 0.022, 48, 10)
+end)
+
+local function addRing(model: Model, wheel: BasePart, key: string, name: string, color: Color3, material: Enum.Material, offsetX: number): boolean
+	local ring = TorusMesh.clone(key)
+	if not ring then
+		return false
+	end
+	ring.Name = name
+	ring.Color = color
+	ring.Material = material
+	ring.Size = ring.Size * buildScale
+	ring.CFrame = wheel.CFrame * CFrame.new(offsetX * buildScale, 0, 0)
+	ring.Parent = model
+	weldTo(wheel, ring)
+	return true
+end
 
 -- The build kit of each bike, kept so the switches can be fitted once the runtime knows how to flip them.
 local kits: { [Model]: VehicleDetails.Kit } = setmetatable({}, { __mode = "k" }) :: any
@@ -308,17 +330,21 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 		noCollideCollider.Part1 = wheel
 		noCollideCollider.Parent = root
 
-		for segment = 0, 35 do
-			local angle0 = segment * math.pi * 2 / 36
-			local angle1 = (segment + 1) * math.pi * 2 / 36
-			local from = Vector3.new(0, math.cos(angle0), math.sin(angle0)) * 0.655
-			local to = Vector3.new(0, math.cos(angle1), math.sin(angle1)) * 0.655
-			local overlap = (to - from).Unit * 0.035
-			makeBeam(model, wheel, "Tyre", from - overlap, to + overlap, 0.12, rubber, Enum.Material.Rubber)
+		if not addRing(model, wheel, "Tyre", "Tyre", rubber, Enum.Material.Rubber, 0) then
+			for segment = 0, 35 do
+				local angle0 = segment * math.pi * 2 / 36
+				local angle1 = (segment + 1) * math.pi * 2 / 36
+				local from = Vector3.new(0, math.cos(angle0), math.sin(angle0)) * 0.655
+				local to = Vector3.new(0, math.cos(angle1), math.sin(angle1)) * 0.655
+				local overlap = (to - from).Unit * 0.035
+				makeBeam(model, wheel, "Tyre", from - overlap, to + overlap, 0.12, rubber, Enum.Material.Rubber)
+			end
+			if not TorusMesh.clone("Tyre") then
+			for tread = 0, 17 do
+					local ang = tread * math.pi * 2 / 18
+					makeLocalPart(model, wheel, "TreadBlock", Vector3.new(0.13, 0.05, 0.14), CFrame.new(0, math.cos(ang) * 0.715, math.sin(ang) * 0.715) * CFrame.Angles(ang, 0, 0), rubber, Enum.Material.Rubber, Enum.PartType.Block)
+				end
 		end
-		for tread = 0, 17 do
-			local ang = tread * math.pi * 2 / 18
-			makeLocalPart(model, wheel, "TreadBlock", Vector3.new(0.13, 0.05, 0.14), CFrame.new(0, math.cos(ang) * 0.715, math.sin(ang) * 0.715) * CFrame.Angles(ang, 0, 0), rubber, Enum.Material.Rubber, Enum.PartType.Block)
 		end
 		for _, side in ipairs({ -1, 1 }) do
 			makeLocalPart(model, wheel, "AxleNut", Vector3.new(0.06, 0.1, 0.1), CFrame.new(side * 0.21, 0, 0), chrome, Enum.Material.Metal, Enum.PartType.Cylinder)
@@ -349,20 +375,22 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 				Enum.Material.Metal,
 				Enum.PartType.Cylinder
 			)
-			for segment = 0, 23 do
-				local angle0 = segment * math.pi * 2 / 24
-				local angle1 = (segment + 1) * math.pi * 2 / 24
-				local point0 = Vector3.new(
-					side * 0.105,
-					math.cos(angle0) * rimRadius,
-					math.sin(angle0) * rimRadius
-				)
-				local point1 = Vector3.new(
-					side * 0.105,
-					math.cos(angle1) * rimRadius,
-					math.sin(angle1) * rimRadius
-				)
-				makeBeam(model, wheel, "RimSegment", point0, point1, 0.023, chrome, Enum.Material.Metal)
+			if not addRing(model, wheel, "Rim", "RimRing", chrome, Enum.Material.Metal, side * 0.105) then
+				for segment = 0, 23 do
+					local angle0 = segment * math.pi * 2 / 24
+					local angle1 = (segment + 1) * math.pi * 2 / 24
+					local point0 = Vector3.new(
+						side * 0.105,
+						math.cos(angle0) * rimRadius,
+						math.sin(angle0) * rimRadius
+					)
+					local point1 = Vector3.new(
+						side * 0.105,
+						math.cos(angle1) * rimRadius,
+						math.sin(angle1) * rimRadius
+					)
+					makeBeam(model, wheel, "RimSegment", point0, point1, 0.023, chrome, Enum.Material.Metal)
+				end
 			end
 			for spoke = 0, 15 do
 				local angle0 = spoke * math.pi * 2 / 16
