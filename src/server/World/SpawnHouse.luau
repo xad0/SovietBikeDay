@@ -305,6 +305,19 @@ function SpawnHouse.build(parent: Instance, center: Vector3, toRoad: Vector3): b
 	local liftAnchor = part(model, "LiftPromptAnchor", Vector3.new(1, 1, 1), at(left + 3.4, 3.2, -0.5), rgb(255, 255, 255), Enum.Material.SmoothPlastic, false)
 	liftAnchor.Transparency = 1
 	liftAnchor.CanQuery = false
+	-- Second prompt higher up: new clutch plates and a fresh spark plug for a few rubles.
+	local serviceAnchor = part(model, "ServicePromptAnchor", Vector3.new(1, 1, 1), at(left + 3.4, 5.2, -0.5), rgb(255, 255, 255), Enum.Material.SmoothPlastic, false)
+	serviceAnchor.Transparency = 1
+	serviceAnchor.CanQuery = false
+	local servicePrompt = Instance.new("ProximityPrompt")
+	servicePrompt.Name = "ServicePrompt"
+	servicePrompt.ActionText = "Service: clutch plates and spark plug"
+	servicePrompt.ObjectText = "Workshop"
+	servicePrompt.HoldDuration = 0.6
+	servicePrompt.KeyboardKeyCode = Enum.KeyCode.V
+	servicePrompt.MaxActivationDistance = 12
+	servicePrompt.RequiresLineOfSight = false
+	servicePrompt.Parent = serviceAnchor
 	local liftPrompt = Instance.new("ProximityPrompt")
 	liftPrompt.Name = "LiftPrompt"
 	liftPrompt.ActionText = "Lift bike up / down"

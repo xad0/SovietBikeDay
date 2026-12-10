@@ -98,6 +98,19 @@ local function sign(p, text, textColor, face)
 	label.Parent = gui
 end
 
+-- A pump you walk up to with your bike: DeltaRuntime sells petrol through any prompt named FuelPump.
+local function fuelPrompt(p, price)
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "FuelPump"
+	prompt.ActionText = "Refuel"
+	prompt.ObjectText = string.format("Petrol, %d rubles a litre", price)
+	prompt.HoldDuration = 0.6
+	prompt.MaxActivationDistance = 10
+	prompt.RequiresLineOfSight = false
+	prompt:SetAttribute("PricePerLitre", price)
+	prompt.Parent = p
+end
+
 local function model(parent, name)
 	local m = Instance.new("Model")
 	m.Name = name
@@ -302,6 +315,7 @@ local function petrolStation(folder, cf)
 	for _, x in ipairs({ -6, 6 }) do
 		local pump = part(m, "Pump", Vector3.new(2.6, 6, 1.8), cf * CFrame.new(x, 3.4, -3), OCHRE, Enum.Material.CorrodedMetal)
 		sign(pump, if x < 0 then "A-76" else "A-93", rgb(40, 34, 28))
+		fuelPrompt(pump, 4)
 	end
 	part(m, "Booth", Vector3.new(14, 9, 8), cf * CFrame.new(0, 4.8, 10), WHITE_BRICK, Enum.Material.Brick)
 	local prices = part(m, "PriceBoard", Vector3.new(6, 4, 0.3), cf * CFrame.new(17, 6, -13), rgb(222, 214, 190), Enum.Material.Wood)
@@ -453,6 +467,158 @@ local function roadSign(folder, cf, text)
 	local plate = part(m, "Plate", Vector3.new(11, 3, 0.3), cf * CFrame.new(0, 7, 0), rgb(230, 228, 218), Enum.Material.Metal)
 	sign(plate, text, rgb(26, 28, 30))
 	sign(plate, text, rgb(26, 28, 30), Enum.NormalId.Back)
+end
+
+-- ---------------------------------------------------------------- more Soviet roadside life
+
+-- Farm fuel depot: drums on a concrete pad and a hand pump. Cheaper than the petrol station, and it
+-- is where a kolkhoz keeps the tractors' diesel and the lads' petrol.
+local function fuelDepot(folder, cf)
+	local m = model(folder, "FuelDepot")
+	foundation(m, cf, 16, 12)
+	part(m, "Pad", Vector3.new(16, 0.4, 12), cf * CFrame.new(0, 0.4, 0), rgb(104, 100, 94), Enum.Material.Concrete)
+	for row = 0, 1 do
+		for i = -2, 2 do
+			local colour = if (i + row) % 2 == 0 then rgb(86, 110, 80) else RUST
+			post(m, "Drum", 3.4, 2.1, cf * CFrame.new(i * 2.4, 2.1, 3 + row * 2.4), colour, Enum.Material.CorrodedMetal)
+			post(m, "DrumLid", 0.2, 1.9, cf * CFrame.new(i * 2.4, 3.9, 3 + row * 2.4), METAL, Enum.Material.Metal, false)
+		end
+	end
+	local pump = part(m, "HandPump", Vector3.new(1.6, 4.2, 1.4), cf * CFrame.new(-6, 2.5, -2), OCHRE, Enum.Material.CorrodedMetal)
+	part(m, "PumpHandle", Vector3.new(0.3, 0.3, 3), cf * CFrame.new(-6, 4.8, -2.8), METAL, Enum.Material.Metal, false)
+	sign(pump, "A-76", rgb(40, 34, 28))
+	fuelPrompt(pump, 3)
+	local board = part(m, "Board", Vector3.new(7, 2, 0.3), cf * CFrame.new(3, 5.5, -3), rgb(222, 214, 190), Enum.Material.Wood, false)
+	sign(board, "FUEL DEPOT\nNO SMOKING", rgb(150, 40, 34))
+	for _, x in ipairs({ 0.2, 5.8 }) do
+		post(m, "SignPost", 5.5, 0.4, cf * CFrame.new(x, 2.8, -3), DARK_WOOD, Enum.Material.Wood)
+	end
+end
+
+-- Street water pump ("kolonka"): a cast column with a long lever and a wet patch under the spout.
+local function waterPump(folder, cf)
+	local m = model(folder, "WaterPump")
+	foundation(m, cf, 4, 4)
+	part(m, "Base", Vector3.new(3.2, 0.8, 3.2), cf * CFrame.new(0, 0.6, 0), CONCRETE, Enum.Material.Concrete)
+	post(m, "Column", 5, 0.9, cf * CFrame.new(0, 3.3, 0), rgb(70, 106, 138), Enum.Material.Metal)
+	post(m, "Head", 1.2, 1.4, cf * CFrame.new(0, 6, 0), rgb(70, 106, 138), Enum.Material.Metal)
+	part(m, "Spout", Vector3.new(0.5, 0.5, 1.8), cf * CFrame.new(0, 5.6, -1.1), rgb(70, 106, 138), Enum.Material.Metal, false)
+	part(m, "Lever", Vector3.new(0.3, 0.3, 3.8), cf * CFrame.new(0, 7, 1.2) * CFrame.Angles(math.rad(-18), 0, 0), METAL, Enum.Material.Metal, false)
+	local puddle = post(m, "Puddle", 0.1, 3.4, cf * CFrame.new(0, 0.1, -1.8), rgb(52, 62, 66), Enum.Material.Glass, false)
+	puddle.Transparency = 0.25
+end
+
+-- Red-and-glass telephone booth that always swallows the two-kopeck coin.
+local function phoneBooth(folder, cf)
+	local m = model(folder, "PhoneBooth")
+	foundation(m, cf, 4.4, 4.4)
+	for _, x in ipairs({ -1.8, 1.8 }) do
+		for _, z in ipairs({ -1.8, 1.8 }) do
+			part(m, "Post", Vector3.new(0.35, 8, 0.35), cf * CFrame.new(x, 4, z), rgb(150, 48, 40), Enum.Material.Metal)
+		end
+	end
+	for _, side in ipairs({ { 0, -1.8, 3.6, 0.2 }, { 0, 1.8, 3.6, 0.2 }, { -1.8, 0, 0.2, 3.6 }, { 1.8, 0, 0.2, 3.6 } }) do
+		local pane = part(m, "Pane", Vector3.new(side[3], 5.4, side[4]), cf * CFrame.new(side[1], 4.3, side[2]), GLASS, Enum.Material.Glass, false)
+		pane.Transparency = 0.45
+	end
+	part(m, "Roof", Vector3.new(4.6, 0.6, 4.6), cf * CFrame.new(0, 8.2, 0), rgb(150, 48, 40), Enum.Material.Metal)
+	part(m, "Phone", Vector3.new(0.9, 1.3, 0.5), cf * CFrame.new(0, 4.6, 1.5), rgb(40, 38, 36), Enum.Material.Metal, false)
+end
+
+-- Yellow kvass tanker parked up with its tap, as on every hot summer street.
+local function kvassTanker(folder, cf)
+	local m = model(folder, "KvassTanker")
+	local yellow = rgb(214, 178, 58)
+	part(m, "Frame", Vector3.new(15, 1, 4.6), cf * CFrame.new(0, 3, 0), METAL, Enum.Material.CorrodedMetal)
+	local tank = post(m, "Tank", 11, 5.2, cf * CFrame.new(1.5, 6.2, 0), yellow, Enum.Material.Metal)
+	tank.Name = "Tank"
+	for _, x in ipairs({ -1, 4 }) do
+		ball(m, "Dome", Vector3.new(5.2, 5.2, 5.2), cf * CFrame.new(1.5 + (if x < 0 then -5.5 else 5.5), 6.2, 0), yellow, Enum.Material.Metal, false)
+	end
+	part(m, "Cab", Vector3.new(4.2, 4.6, 4.6), cf * CFrame.new(-6.6, 5.2, 0), rgb(70, 106, 138), Enum.Material.Metal)
+	part(m, "CabGlass", Vector3.new(0.3, 2, 4), cf * CFrame.new(-8.8, 6, 0), GLASS, Enum.Material.Glass, false)
+	local board = part(m, "Label", Vector3.new(7, 2.6, 0.2), cf * CFrame.new(1.5, 6.2, -2.7), yellow, Enum.Material.Metal, false)
+	sign(board, "KVASS", rgb(120, 40, 34))
+	part(m, "Tap", Vector3.new(0.4, 0.4, 1), cf * CFrame.new(3, 4, -3), METAL, Enum.Material.Metal, false)
+	for _, x in ipairs({ -6.6, 3, 6 }) do
+		for _, z in ipairs({ -2.5, 2.5 }) do
+			wheel(m, cf * CFrame.new(x, 1.7, z) * CFrame.Angles(0, math.pi / 2, 0), 3.4, 1.2)
+		end
+	end
+end
+
+-- A tired cream-and-red service bus, parked where the village bus stops.
+local function parkedBus(folder, cf)
+	local m = model(folder, "ParkedBus")
+	local cream, red = rgb(216, 204, 164), rgb(150, 52, 42)
+	part(m, "Body", Vector3.new(26, 7, 7.4), cf * CFrame.new(0, 5.2, 0), cream, Enum.Material.Metal)
+	part(m, "Stripe", Vector3.new(26.2, 1.8, 7.5), cf * CFrame.new(0, 2.7, 0), red, Enum.Material.Metal, false)
+	part(m, "Roof", Vector3.new(25.6, 0.6, 7), cf * CFrame.new(0, 9, 0), rgb(190, 184, 160), Enum.Material.Metal)
+	for x = -10, 10, 4 do
+		for _, z in ipairs({ -3.75, 3.75 }) do
+			part(m, "Window", Vector3.new(3, 2.6, 0.2), cf * CFrame.new(x, 6.2, z), GLASS, Enum.Material.Glass, false)
+		end
+	end
+	part(m, "Windscreen", Vector3.new(0.2, 3, 6.4), cf * CFrame.new(-13.1, 6, 0), GLASS, Enum.Material.Glass, false)
+	local destination = part(m, "Destination", Vector3.new(0.2, 1.1, 4.4), cf * CFrame.new(-13.12, 8, 0), rgb(24, 24, 22), Enum.Material.Metal, false)
+	sign(destination, "PAMISKE", rgb(236, 224, 150), Enum.NormalId.Left)
+	for _, x in ipairs({ -8, 7 }) do
+		for _, z in ipairs({ -3.3, 3.3 }) do
+			wheel(m, cf * CFrame.new(x, 1.9, z) * CFrame.Angles(0, math.pi / 2, 0), 3.8, 1.4)
+		end
+	end
+end
+
+-- Roadside poster board with a slogan, the standard decoration of every approach to a town.
+local function billboard(folder, cf, text)
+	local m = model(folder, "Billboard")
+	for _, x in ipairs({ -7, 7 }) do
+		post(m, "Post", 12, 0.7, cf * CFrame.new(x, 6, 0), METAL, Enum.Material.Metal)
+	end
+	local board = part(m, "Board", Vector3.new(18, 7, 0.5), cf * CFrame.new(0, 11, 0), rgb(160, 44, 36), Enum.Material.Metal)
+	sign(board, text, rgb(244, 232, 196))
+	sign(board, text, rgb(244, 232, 196), Enum.NormalId.Back)
+end
+
+-- Village memorial: a stepped concrete base, an obelisk and a star.
+local function monument(folder, cf)
+	local m = model(folder, "Monument")
+	foundation(m, cf, 14, 14)
+	part(m, "StepLow", Vector3.new(12, 1, 12), cf * CFrame.new(0, 0.5, 0), CONCRETE, Enum.Material.Concrete)
+	part(m, "StepHigh", Vector3.new(8, 1, 8), cf * CFrame.new(0, 1.5, 0), CONCRETE, Enum.Material.Concrete)
+	part(m, "Obelisk", Vector3.new(3, 14, 3), cf * CFrame.new(0, 9, 0), rgb(176, 172, 160), Enum.Material.Concrete)
+	for tier = 0, 1 do
+		part(m, "Tip", Vector3.new(2.4 - tier * 1.2, 1.4, 2.4 - tier * 1.2), cf * CFrame.new(0, 16.7 + tier * 1.4, 0), rgb(176, 172, 160), Enum.Material.Concrete)
+	end
+	for angle = 0, 1 do
+		part(m, "Star", Vector3.new(2.6, 2.6, 0.3), cf * CFrame.new(0, 20.4, 0) * CFrame.Angles(0, 0, math.rad(angle * 45)), rgb(176, 50, 40), Enum.Material.Metal, false)
+	end
+	for x = -4, 4, 2 do
+		ball(m, "Flower", Vector3.new(1, 0.8, 1), cf * CFrame.new(x, 1.6, -6.4), if x % 4 == 0 then rgb(196, 62, 48) else rgb(222, 188, 66), Enum.Material.Grass, false)
+	end
+end
+
+-- Concrete grain silo with a conical roof, standing beside the collective farm.
+local function grainSilo(folder, cf)
+	local m = model(folder, "GrainSilo")
+	foundation(m, cf, 16, 16)
+	post(m, "Shaft", 34, 12, cf * CFrame.new(0, 17, 0), rgb(168, 164, 152), Enum.Material.Concrete)
+	for ring = 1, 4 do
+		post(m, "Band", 0.5, 12.4, cf * CFrame.new(0, ring * 7, 0), rgb(110, 106, 98), Enum.Material.Concrete, false)
+	end
+	for tier = 0, 3 do
+		post(m, "Roof", 2, 12 - tier * 3, cf * CFrame.new(0, 35 + tier * 2, 0), RUST, Enum.Material.CorrodedMetal, false)
+	end
+	part(m, "Door", Vector3.new(4, 6, 0.4), cf * CFrame.new(0, 3, -6.1), DARK_WOOD, Enum.Material.Wood, false)
+	part(m, "Ladder", Vector3.new(1.4, 32, 0.3), cf * CFrame.new(5, 16, -5.2), METAL, Enum.Material.Metal, false)
+end
+
+-- Little wooden outhouse behind the yard.
+local function outhouse(folder, cf)
+	local m = model(folder, "Outhouse")
+	part(m, "Box", Vector3.new(3.4, 7, 3.4), cf * CFrame.new(0, 3.5, 0), WOOD, Enum.Material.WoodPlanks)
+	gable(m, 4.2, 4.2, 1.4, cf * CFrame.new(0, 7, 0) * CFrame.Angles(0, math.pi / 2, 0), ASBESTOS, Enum.Material.CorrodedMetal)
+	part(m, "Door", Vector3.new(2, 5.2, 0.3), cf * CFrame.new(0, 3, -1.75), DARK_WOOD, Enum.Material.Wood, false)
 end
 
 -- ---------------------------------------------------------------- nature
@@ -1084,6 +1250,31 @@ function CountrysideScenery.build()
 	end
 	for _, spot in ipairs({ { "R5", 3 }, { "R10", 3 }, { "R12", 3 }, { "R6", 3 } }) do
 		place(spot[1], spot[2], 0.4, 1, 16, 9, function(cf) tractor(folder, cf) end)
+	end
+
+	-- Soviet roadside life: farm fuel depots, water pumps, phone booths, billboards, memorials and more
+	for _, spot in ipairs({ { "R5", 2, 0.75, 1 }, { "R10", 2, 0.7, -1 }, { "R12", 2, 0.65, 1 }, { "R2", 8, 0.8, 1 }, { "R7", 4, 0.4, -1 }, { "R13", 3, 0.5, -1 } }) do
+		place(spot[1], spot[2], spot[3], spot[4], 18, 14, function(cf) fuelDepot(folder, cf) end)
+	end
+	for index, spot in ipairs({ { "R2", 2 }, { "R2", 6 }, { "R3", 2 }, { "R5", 3 }, { "R7", 3 }, { "R11", 2 }, { "R9", 3 }, { "R6", 2 } }) do
+		place(spot[1], spot[2], 0.35, if index % 2 == 0 then 1 else -1, 12, 6, function(cf) waterPump(folder, cf) end)
+	end
+	for index, spot in ipairs({ { "R2", 3, 0.3 }, { "R1", 4, 0.8 }, { "R11", 3, 0.2 } }) do
+		place(spot[1], spot[2], spot[3], if index % 2 == 0 then -1 else 1, 10, 6, function(cf) phoneBooth(folder, cf) end)
+	end
+	place("R2", 5, 0.6, 1, 16, 14, function(cf) kvassTanker(folder, cf) end)
+	place("R1", 5, 0.4, -1, 14, 14, function(cf) parkedBus(folder, cf) end)
+	place("R11", 4, 0.5, 1, 14, 14, function(cf) parkedBus(folder, cf) end)
+	local slogans = { "GLORY TO LABOUR", "PEACE · LABOUR · MAY", "FIVE-YEAR PLAN IN FOUR YEARS", "THE HARVEST IS THE PEOPLE'S", "SAFE ROADS FOR ALL" }
+	for index, spot in ipairs({ { "R1", 2 }, { "R1", 6 }, { "R5", 1 }, { "R2", 1 }, { "R11", 1 }, { "R7", 1 } }) do
+		place(spot[1], spot[2], 0.55, if index % 2 == 0 then 1 else -1, 20, 12, function(cf) billboard(folder, cf, slogans[(index - 1) % #slogans + 1]) end)
+	end
+	place("R2", 4, 0.2, -1, 28, 14, function(cf) monument(folder, cf) end)
+	place("R11", 3, 0.2, 1, 26, 14, function(cf) monument(folder, cf) end)
+	place("R5", 2, 0.2, 1, 36, 14, function(cf) grainSilo(folder, cf) end)
+	place("R10", 3, 0.5, 1, 36, 14, function(cf) grainSilo(folder, cf) end)
+	for index, spot in ipairs({ { "R4", 1 }, { "R6", 3 }, { "R9", 2 }, { "R12", 3 } }) do
+		place(spot[1], spot[2], 0.55, if index % 2 == 0 then 1 else -1, 22, 6, function(cf) outhouse(folder, cf) end)
 	end
 
 	-- Moped jumps beside the quieter lanes

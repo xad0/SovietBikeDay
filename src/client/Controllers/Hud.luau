@@ -142,7 +142,7 @@ function Hud.create()
 
 	-- ===== Engine panel =====
 	local enginePanel = Theme.panelFrame({
-		Name = "Engine", Position = UDim2.fromOffset(0, 30), Size = UDim2.fromOffset(280, 200),
+		Name = "Engine", Position = UDim2.fromOffset(0, 30), Size = UDim2.fromOffset(280, 262),
 		BackgroundTransparency = 0.08,
 	}, cluster)
 	local nameText = Theme.text({
@@ -158,8 +158,13 @@ function Hud.create()
 	for index = 1, 3 do
 		switchLamps[index] = lamp(enginePanel, 14 + (index - 1) * 86, 142, 80, 22, 11)
 	end
+	local setFuel = meter(enginePanel, "FUEL", 170)
+	local wearText = Theme.text({
+		Position = UDim2.fromOffset(14, 208), Size = UDim2.fromOffset(252, 16), TextSize = 11,
+		Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left,
+	}, enginePanel)
 	local brakeTag = Theme.text({
-		Position = UDim2.fromOffset(14, 168), Size = UDim2.fromOffset(252, 26), TextSize = 10, TextWrapped = true,
+		Position = UDim2.fromOffset(14, 228), Size = UDim2.fromOffset(252, 28), TextSize = 10, TextWrapped = true,
 		Font = Enum.Font.GothamBold, TextColor3 = Theme.amber, TextXAlignment = Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Top,
 	}, enginePanel)
@@ -167,7 +172,7 @@ function Hud.create()
 	-- ===== Controls card (H to hide or show) =====
 	local keys = Theme.panelFrame({
 		Name = "Controls", AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 18, 1, -18),
-		Size = UDim2.fromOffset(212, 314), BackgroundTransparency = 0.08, Visible = false,
+		Size = UDim2.fromOffset(212, 336), BackgroundTransparency = 0.08, Visible = false,
 	}, gui)
 	Theme.fitScale(keys, 900, 560)
 	Theme.text({
@@ -178,7 +183,7 @@ function Hud.create()
 		{ "I", "Ignition on / off" }, { "T", "Fuel tap open / shut" }, { "C", "Choke (cold starts)" },
 		{ "F", "Start / stop engine" }, { "W  S", "Throttle / brake" }, { "A  D", "Steer" },
 		{ "Shift", "Clutch (hold)" }, { "E  Q", "Gear up / down (with clutch)" },
-		{ "G", "Automatic gears" }, { "X", "Wheelie (hold, with throttle)" }, { "B", "Kickstand" }, { "Space", "Get off" },
+		{ "G", "Automatic gears" }, { "X", "Wheelie (hold, with throttle)" }, { "B", "Kickstand" }, { "P", "Clean spark plug (engine off)" }, { "Space", "Get off" },
 	}
 	for index, entry in ipairs(lines) do
 		local y = 30 + (index - 1) * 22
@@ -282,6 +287,17 @@ function Hud.create()
 			if temperature > 145 then Theme.red elseif temperature > 120 then Theme.amber else Theme.green,
 			if temperature > 145 then `HOT  {temperature}°C` else `{temperature}°C`
 		)
+		local fuelLeft = (model:GetAttribute("Fuel") or 0) :: number
+		local fuelCapacity = math.max((model:GetAttribute("FuelCapacity") or 1) :: number, 1)
+		setFuel(
+			fuelLeft / fuelCapacity,
+			if fuelLeft / fuelCapacity <= 0.12 then Theme.red elseif fuelLeft / fuelCapacity <= 0.25 then Theme.amber else Theme.green,
+			string.format("%.1f / %d L", fuelLeft, fuelCapacity)
+		)
+		local plugFouling = (model:GetAttribute("PlugFouling") or 0) :: number
+		local clutchWear = (model:GetAttribute("ClutchWear") or 0) :: number
+		wearText.Text = `PLUG {if plugFouling >= 60 then "FOULED (P)" elseif plugFouling >= 30 then "dirty" else "ok"}   CLUTCH {100 - clutchWear}%`
+		wearText.TextColor3 = if plugFouling >= 60 or clutchWear >= 85 then Theme.red elseif plugFouling >= 30 or clutchWear >= 60 then Theme.amber else Theme.muted
 		local ignition = model:GetAttribute("Ignition") == true
 		local fuelTap = model:GetAttribute("FuelTap") == true
 		local choke = model:GetAttribute("Choke") == true
@@ -294,7 +310,7 @@ function Hud.create()
 		if model:GetAttribute("EngineBraking") == true then
 			brakeTag.Text = "ENGINE BRAKING: wears the engine"
 		elseif not running and health > 0 then
-			brakeTag.Text = "START: I ignition, T fuel, C choke (cold only), neutral or clutch in, then F or K (kickstarter)"
+			brakeTag.Text = "START: I ignition, T fuel, C choke (cold only), neutral or clutch in, then F or K (kickstarter). P cleans the plug."
 		else
 			brakeTag.Text = ""
 		end

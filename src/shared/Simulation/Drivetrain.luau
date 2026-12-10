@@ -29,6 +29,7 @@ export type Input = {
 	occupied: boolean,
 	condition: number?, -- engine health, 0 (wrecked) to 1 (sound); a worn engine loses power
 	assist: boolean?, -- automatic mode: the clutch is pulled for the rider, so the engine cannot stall
+	clutchCondition: number?, -- 1 for fresh plates down to 0.3 for worn ones, which slip under load
 	deltaTime: number,
 }
 
@@ -41,6 +42,7 @@ export type Output = {
 	stalled: boolean,
 	seized: boolean,
 	engineBraking: boolean, -- the engine is slowing the bike down with the throttle closed
+	clutchSlipJoules: number, -- heat dumped into the clutch plates during this step; wears them
 }
 
 local GRAVITY = 9.81
@@ -188,6 +190,7 @@ function Drivetrain.new(machine: Machine, tuning: Tuning?)
 		local speed = input.speed
 		local stalled = false
 		local engagement = 0
+		local slipJoules = 0
 		local remaining = input.deltaTime
 		while remaining > 1e-9 do
 			local h = math.min(remaining, SUBSTEP)
@@ -220,10 +223,12 @@ function Drivetrain.new(machine: Machine, tuning: Tuning?)
 			local torque = 0
 			if ratio and engagement > 0 then
 				local slip = (state.rpm - gearbox) * Units.RPM_TO_RAD_PER_SECOND
-				torque = ClutchModel.calculate(
+				local clutch = ClutchModel.calculate(
 					{ frictionCoefficient = 0.3, clampForceN = peakTorque * 1.8 / (0.3 * 0.05 * 4), meanFrictionRadiusM = 0.05, frictionInterfaces = 4 },
-					{ engagement = engagement, conditionFactor = 1, requestedTorqueNm = slip * inertia * 90, engineRPM = state.rpm, gearboxInputRPM = gearbox }
-				).transmittedTorqueNm
+					{ engagement = engagement, conditionFactor = math.clamp(input.clutchCondition or 1, 0.3, 1), requestedTorqueNm = slip * inertia * 90, engineRPM = state.rpm, gearboxInputRPM = gearbox }
+				)
+				torque = clutch.transmittedTorqueNm
+				slipJoules += math.max(0, clutch.slipPowerW) * h
 			end
 
 			local fade = 1 - math.clamp((temperature - 145) / 80, 0, 0.45)
@@ -287,6 +292,7 @@ function Drivetrain.new(machine: Machine, tuning: Tuning?)
 			engagement = engagement, temperature = temperature, stalled = stalled,
 			seized = seized,
 			engineBraking = state.running and input.throttle < 0.05 and engagement > 0.5 and lastTorque < -0.3,
+			clutchSlipJoules = slipJoules,
 		}
 	end
 

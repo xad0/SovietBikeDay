@@ -45,6 +45,12 @@ local Progression = require(script.Parent.Parent.Progression)
 
 local DeltaRuntime = {}
 
+-- Fuel, spark plug and clutch condition of each rider's bikes, kept for the session so putting a bike
+-- away and spawning it again does not give a full tank and fresh plates.
+local fuelBank: { [number]: { [string]: { fuel: number, plug: number, clutch: number } } } = {}
+-- Fuel burn is sped up so a tank lasts minutes of play, not hours: real consumption x this.
+local FUEL_TIME_SCALE = 18
+
 -- Driving feel. Speeds are studs/s (about 1 km/h each); the powertrain itself works in metres.
 local metersPerStud = 0.28
 local reverseSpeedLimit = 5
@@ -972,6 +978,40 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			lastHealthNotice = value
 		end
 	end)
+	-- Tank, spark plug and clutch plates. Small mopeds carry about 4 litres, a sidecar outfit 19.
+	local capacity = if spec.sidecar then 19 elseif centrifugal then 4 else 13
+	local fuel, plug, clutchWear = capacity, 0, 0
+	do
+		local rider = ownerPlayer()
+		local saved = if rider and fuelBank[rider.UserId] then fuelBank[rider.UserId][spec.id] else nil
+		if saved then
+			fuel, plug, clutchWear = math.min(saved.fuel, capacity), saved.plug, saved.clutch
+		end
+	end
+	local plugWarned, clutchWarned, fuelWarned = false, 0, false
+	vehicle:SetAttribute("FuelCapacity", capacity)
+	vehicle:SetAttribute("Fuel", math.floor(fuel * 10) / 10)
+	vehicle:SetAttribute("PlugFouling", math.floor(plug))
+	vehicle:SetAttribute("ClutchWear", math.floor(clutchWear))
+	-- A pump or the workshop writes a better value from outside; the loop below only ever writes rounded wear.
+	table.insert(connections, vehicle:GetAttributeChangedSignal("Fuel"):Connect(function()
+		local value = vehicle:GetAttribute("Fuel")
+		if type(value) == "number" and value > fuel + 0.05 then
+			fuel = math.min(value, capacity)
+		end
+	end))
+	table.insert(connections, vehicle:GetAttributeChangedSignal("PlugFouling"):Connect(function()
+		local value = vehicle:GetAttribute("PlugFouling")
+		if type(value) == "number" and value < math.floor(plug) then
+			plug = value
+		end
+	end))
+	table.insert(connections, vehicle:GetAttributeChangedSignal("ClutchWear"):Connect(function()
+		local value = vehicle:GetAttribute("ClutchWear")
+		if type(value) == "number" and value < math.floor(clutchWear) then
+			clutchWear = value
+		end
+	end))
 	local spawnedAt = os.clock()
 	local airTime = 0
 	vehicle:SetAttribute("Stalled", false)
@@ -1083,6 +1123,10 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			notify("Engine wrecked. Rebuild it in the garage (M).")
 		elseif drivetrain.isSeized() then
 			notify("Engine seized from overheating. Let it cool down first.")
+		elseif fuel <= 0 then
+			notify("The tank is empty. Refuel at the petrol station or a farm fuel depot.")
+		elseif plug >= 85 then
+			notify("The spark plug is wet and fouled. Clean it (P) before starting.")
 		elseif gear ~= 0 and not centrifugal and not automatic and not input.clutch then
 			notify("In gear: hold the clutch (Shift) or select neutral to start.")
 		elseif os.clock() < crankingUntil then
@@ -1162,6 +1206,19 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 				beginStart(false)
 			end
 			vehicle:SetAttribute("EngineRunning", drivetrain.isRunning())
+		elseif action == "plug" then
+			if os.clock() - lastStandAt < 0.3 then return end
+			lastStandAt = os.clock()
+			if drivetrain.isRunning() then
+				notify("Switch the engine off before touching the spark plug.")
+			elseif plug < 8 then
+				notify("The spark plug is clean.")
+			else
+				-- Out with the plug, a wipe with a rag, a scrape of the electrodes and back in.
+				plug = 4
+				vehicle:SetAttribute("PlugFouling", 4)
+				notify("Spark plug cleaned.")
+			end
 		elseif action == "stand" then
 			if os.clock() - lastStandAt < 0.3 then return end
 			lastStandAt = os.clock()
@@ -1414,6 +1471,9 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			if vehicle:GetAttribute("Ignition") ~= true then
 				stallReason = "Ignition switched off."
 				drivetrain.stop()
+			elseif fuel <= 0 then
+				stallReason = "Out of fuel. Refuel at the petrol station or a farm fuel depot, then press F."
+				drivetrain.stop()
 			elseif vehicle:GetAttribute("FuelTap") ~= true then
 				fuelLeft -= deltaTime
 				if fuelLeft <= 0 then
@@ -1435,8 +1495,13 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 				richWarned = false
 			end
 		end
+		-- A fouled plug misfires: power drops, and past a point the engine coughs and stutters.
+		local foulFactor = 1 - 0.45 * math.clamp((plug - 50) / 50, 0, 1)
+		if plug > 70 and math.random() < 0.06 then
+			foulFactor *= 0.25
+		end
 		local result = drivetrain.step({
-			throttle = throttleOpen * (if choked then 0.65 else 1),
+			throttle = throttleOpen * (if choked then 0.65 else 1) * foulFactor,
 			clutchPulled = clutchPulled,
 			gear = gear,
 			speed = speed * metersPerStud,
@@ -1445,10 +1510,72 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			occupied = occupant ~= nil,
 			assist = automatic,
 			condition = health / 100,
+			clutchCondition = 1 - 0.7 * clutchWear / 100,
 			deltaTime = deltaTime,
 		})
 
 		lastTemperature = result.temperature
+
+		-- Fuel burn, spark plug fouling and clutch wear.
+		do
+			local twoStroke = spec.engine ~= "boxer"
+			local revs = result.rpm / drivetrain.redline
+			if result.running then
+				if vehicle:GetAttribute("FuelTap") == true then
+					local flow = spec.powerHp * 0.35 / 3600 * FUEL_TIME_SCALE * (0.12 + 0.88 * throttleOpen * math.clamp(revs, 0.2, 1))
+					flow *= (if choked then 1.5 else 1) * (1 + 0.3 * (1 - health / 100))
+					fuel = math.max(0, fuel - flow * deltaTime)
+				end
+				-- Plugs foul from a rich mixture and from long idling; hard revs burn the deposits off.
+				local rate = 0
+				if choked then
+					rate += 0.9
+				end
+				if result.rpm < drivetrain.idle * 1.35 and throttleOpen < 0.1 then
+					rate += 0.22 * (if twoStroke then 1.6 else 1)
+				end
+				if lastTemperature < 45 then
+					rate += 0.1
+				end
+				if revs > 0.7 and throttleOpen > 0.6 then
+					rate -= 3
+				end
+				plug = math.clamp(plug + rate * deltaTime, 0, 100)
+			else
+				plug = math.max(0, plug - 0.05 * deltaTime)
+			end
+			if occupant then
+				if plug > 60 and not plugWarned then
+					plugWarned = true
+					notify("The spark plug is fouling. Rev it out above 70%, or stop and clean it (P).")
+				elseif plug < 40 then
+					plugWarned = false
+				end
+				if fuel < capacity * 0.12 and not fuelWarned and result.running then
+					fuelWarned = true
+					notify("Fuel is low. Find a petrol station or a farm fuel depot.")
+				elseif fuel > capacity * 0.2 then
+					fuelWarned = false
+				end
+				-- Slipping the clutch under power cooks the plates. Mopeds have a centrifugal clutch and skip this.
+				if not centrifugal and result.clutchSlipJoules > 0 then
+					clutchWear = math.min(100, clutchWear + math.min(result.clutchSlipJoules, 4000) * 0.00035)
+					if clutchWear >= 85 and clutchWarned < 2 then
+						clutchWarned = 2
+						notify("The clutch is badly worn and slips under power. New plates at the garage lift.")
+					elseif clutchWear >= 60 and clutchWarned < 1 then
+						clutchWarned = 1
+						notify("Clutch plates are wearing out. Slip it less, or service it at the garage lift.")
+					end
+				end
+				if clutchWear < 50 then
+					clutchWarned = 0
+				end
+			end
+			vehicle:SetAttribute("Fuel", math.floor(fuel * 10) / 10)
+			vehicle:SetAttribute("PlugFouling", math.floor(plug))
+			vehicle:SetAttribute("ClutchWear", math.floor(clutchWear))
+		end
 		-- Lugging: the revs sag towards stalling with the clutch biting. The bike shudders.
 		local lugging = occupant ~= nil and result.running and not centrifugal and result.engagement > 0.25
 			and result.rpm < drivetrain.idle * 0.8
@@ -1821,6 +1948,12 @@ local function removeVehicle(player: Player)
 		if type(health) == "number" and type(id) == "string" then
 			Progression.setCondition(player, id, health)
 		end
+		local fuelNow, plugNow, clutchNow = vehicle:GetAttribute("Fuel"), vehicle:GetAttribute("PlugFouling"), vehicle:GetAttribute("ClutchWear")
+		if type(id) == "string" and type(fuelNow) == "number" and type(plugNow) == "number" and type(clutchNow) == "number" then
+			local bank = fuelBank[player.UserId] or {}
+			bank[id] = { fuel = fuelNow, plug = plugNow, clutch = clutchNow }
+			fuelBank[player.UserId] = bank
+		end
 		local seat = vehicle:FindFirstChild("RiderSeat") :: VehicleSeat?
 		if seat and seat.Occupant then
 			seat.Occupant.Sit = false
@@ -2015,8 +2148,78 @@ function DeltaRuntime.start()
 		vehicle:SetAttribute("OnLift", up)
 		garageRemote:FireClient(player, true, if up then `{spec.name} is on the lift. Fit your parts at the workbench.` else `{spec.name} is back on the floor.`, true)
 	end)
+	-- Fuel pumps (petrol station, farm depots) and the workshop service at the lift.
+	ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt, player: Player)
+		if prompt.Name ~= "FuelPump" and prompt.Name ~= "ServicePrompt" then
+			return
+		end
+		local vehicle = owned[player]
+		local root = if vehicle then vehicle.PrimaryPart else nil
+		local anchor = prompt.Parent
+		if not vehicle or not root or not anchor or not anchor:IsA("BasePart") then
+			garageRemote:FireClient(player, false, "Bring your bike here first: spawn it from the garage menu (M) and ride up.")
+			return
+		end
+		if (root.Position - anchor.Position).Magnitude > 45 then
+			garageRemote:FireClient(player, false, "Your bike is too far away. Ride it up first.")
+			return
+		end
+		if vehicle:GetAttribute("EngineRunning") == true then
+			garageRemote:FireClient(player, false, "Switch the engine off first (F).")
+			return
+		end
+		if prompt.Name == "FuelPump" then
+			local capacityNow = vehicle:GetAttribute("FuelCapacity")
+			local fuelNow = vehicle:GetAttribute("Fuel")
+			if type(capacityNow) ~= "number" or type(fuelNow) ~= "number" then
+				return
+			end
+			local missing = capacityNow - fuelNow
+			if missing < 0.3 then
+				garageRemote:FireClient(player, false, "The tank is already full.")
+				return
+			end
+			local price = (prompt:GetAttribute("PricePerLitre") :: number?) or 4
+			local rubles = (player:GetAttribute("Rubles") :: number?) or 0
+			local litres = math.floor(math.min(missing, rubles / price) * 10) / 10
+			if litres < 0.1 then
+				garageRemote:FireClient(player, false, `Petrol costs {price} rubles a litre. Come back with some rubles.`)
+				return
+			end
+			local cost = math.ceil(litres * price)
+			if Progression.spend(player, cost) then
+				vehicle:SetAttribute("Fuel", math.min(capacityNow, fuelNow + litres))
+				garageRemote:FireClient(player, true, `Filled {string.format("%.1f", litres)} litres for {cost} rubles.`)
+			end
+		else
+			local seat = vehicle:FindFirstChild("RiderSeat") :: VehicleSeat?
+			if seat and seat.Occupant then
+				garageRemote:FireClient(player, false, "Get off the bike first (Space).")
+				return
+			end
+			if typeof(Workspace:GetAttribute("LiftPosition")) == "Vector3" and vehicle:GetAttribute("OnLift") ~= true then
+				garageRemote:FireClient(player, false, "Put the bike on the lift first.")
+				return
+			end
+			local wear = (vehicle:GetAttribute("ClutchWear") :: number?) or 0
+			local plugNow = (vehicle:GetAttribute("PlugFouling") :: number?) or 0
+			if wear < 5 and plugNow < 8 then
+				garageRemote:FireClient(player, false, "Nothing to service: plates and plug are fine.")
+				return
+			end
+			local cost = 8 + math.ceil(wear * 0.5)
+			if Progression.spend(player, cost) then
+				vehicle:SetAttribute("ClutchWear", 0)
+				vehicle:SetAttribute("PlugFouling", 0)
+				garageRemote:FireClient(player, true, `New clutch plates and a spark plug fitted for {cost} rubles.`)
+			else
+				garageRemote:FireClient(player, false, `Servicing costs {cost} rubles.`)
+			end
+		end
+	end)
 	Players.PlayerRemoving:Connect(function(player)
 		removeVehicle(player)
+		fuelBank[player.UserId] = nil
 		lastSpawn[player] = nil
 	end)
 

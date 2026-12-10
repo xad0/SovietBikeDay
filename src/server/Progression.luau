@@ -218,6 +218,22 @@ function Progression.unlock(player: Player, spec: Unlocks.Spec, name: string): (
 	return true, `{name} is yours! Pick it from the garage.`
 end
 
+-- Pays for fuel and servicing. Fails (and takes nothing) when the player cannot afford it.
+function Progression.spend(player: Player, amount: number): boolean
+	local profile = profiles[player]
+	if not profile or amount ~= amount or amount < 0 then
+		return false
+	end
+	amount = math.ceil(amount)
+	if profile.rubles < amount then
+		return false
+	end
+	profile.rubles -= amount
+	profile.dirty = true
+	player:SetAttribute("Rubles", profile.rubles)
+	return true
+end
+
 function Progression.condition(player: Player, vehicleId: string): number
 	local profile = profiles[player]
 	return if profile then profile.condition[vehicleId] or 100 else 100
