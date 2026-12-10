@@ -1521,16 +1521,18 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		if metersPerSecond * math.abs(turnRate) > lateralLimit then
 			turnRate = math.sign(turnRate) * lateralLimit / metersPerSecond
 		end
+		-- The lean follows the turn the rider is asking for, not the smoothed yaw, so it never trails the bars.
+		local demandedTurn = turnRate
 		-- Ease the turn rate towards the target so the bike never snaps into a corner.
 		yawRateNow += (turnRate - yawRateNow) * math.min(deltaTime * yawSmoothing, 1)
 		turnRate = yawRateNow
 		-- The bike faces +Z, so a right turn is a negative rotation about +Y.
 		targetYaw -= turnRate * deltaTime
 		-- Lean angle that balances the cornering force: tan(lean) = lateral acceleration / g.
-		local targetRoll = if spec.sidecar then 0 elseif standDown then math.rad(-12) else math.clamp(math.atan(metersPerSecond * turnRate / 9.81), -math.rad(48), math.rad(48))
+		local targetRoll = if spec.sidecar then 0 elseif standDown then math.rad(-12) else math.clamp(math.atan(metersPerSecond * demandedTurn / 9.81), -math.rad(48), math.rad(48))
 		-- A critically damped spring: the lean eases in and out as one smooth curve, with no overshoot,
 		-- instead of switching on and off with the keys.
-		local leanFrequency = 7
+		local leanFrequency = 22 -- settles in about a fifth of a second, so the lean keeps up with the bars
 		rollVelocity += (leanFrequency * leanFrequency * (targetRoll - roll) - 2 * leanFrequency * rollVelocity) * deltaTime
 		roll += rollVelocity * deltaTime
 		-- Weight transfer: the nose dives under braking and lifts under power.
