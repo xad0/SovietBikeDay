@@ -400,6 +400,22 @@ function Sounds.start()
 	local ambience = SoundBank.create(SoundBank.countryside, groups.Ambience)
 	ambience.Parent = SoundService
 	ambience:Play()
+
+	-- Rain fades in and out with the weather and darkens the birdsong.
+	local rain = SoundBank.create(SoundBank.rain, groups.Ambience)
+	rain.Volume = 0
+	rain.Parent = SoundService
+	local birdsVolume = ambience.Volume
+	RunService.Heartbeat:Connect(function()
+		local wetness = (Workspace:GetAttribute("Wetness") :: number?) or 0
+		rain.Volume = SoundBank.rain.volume * wetness
+		ambience.Volume = birdsVolume * (1 - 0.8 * wetness)
+		if wetness > 0.02 and not rain.IsPlaying then
+			rain:Play()
+		elseif wetness <= 0.02 and rain.IsPlaying then
+			rain:Stop()
+		end
+	end)
 end
 
 return table.freeze(Sounds)

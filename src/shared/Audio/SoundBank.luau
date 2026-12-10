@@ -50,6 +50,9 @@ SoundBank.coins = { name = "Coins", id = asset(9119218550), volume = 0.25 } :: E
 -- "Neighborhood Birds 2", 64 s loop: morning birds and a distant rumble.
 SoundBank.countryside = { name = "Countryside", id = asset(9112835068), volume = 0.18, looped = true } :: Entry
 
+-- "Light-Rain-Loop (actually loops)", 23 s: steady rain on the ground.
+SoundBank.rain = { name = "Rain", id = asset(7127218501), volume = 0.5, looped = true } :: Entry
+
 function SoundBank.create(entry: Entry, group: SoundGroup?): Sound
 	local sound = Instance.new("Sound")
 	sound.Name = entry.name
