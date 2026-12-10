@@ -545,11 +545,7 @@ local function homestead(folder, cf, variant)
 		end
 	end
 	local apple = cf * CFrame.new(-22, 0, -14)
-	post(m, "Trunk", 7, 1.2, apple * CFrame.new(0, 3, 0), DARK_WOOD, Enum.Material.Wood)
-	ball(m, "Crown", Vector3.new(11, 8, 11), apple * CFrame.new(0, 9, 0), rgb(94, 118, 62), Enum.Material.Grass, false)
-	for i = 1, 6 do
-		ball(m, "Apple", Vector3.new(0.7, 0.7, 0.7), apple * CFrame.new(math.cos(i) * 5, 7.5 + i % 3, math.sin(i) * 5), rgb(186, 56, 44), nil, false)
-	end
+	TreeModels.build(m, "Apple", apple.Position, random, true)
 end
 
 local function church(folder, cf)
@@ -893,7 +889,7 @@ local function verges(folder)
 							ball(m, "Flower", Vector3.new(0.6, 0.5, 0.6), CFrame.new(spot.X + random:NextNumber(-2, 2), y + 0.4, spot.Z + random:NextNumber(-2, 2)), colour, Enum.Material.Grass, false)
 						end
 					elseif roll < 0.85 then
-						ball(m, "Bush", Vector3.new(4, 2.6, 4) * random:NextNumber(0.7, 1.3), CFrame.new(spot.X, y + 0.6, spot.Z), rgb(78, 102, 58), Enum.Material.Grass, false)
+						TreeModels.shrub(m, Vector3.new(spot.X, y, spot.Z), random, random:NextNumber(0.8, 1.3))
 					else
 						ball(m, "Boulder", Vector3.new(3, 2, 2.6) * random:NextNumber(0.6, 1.5), CFrame.new(spot.X, y + 0.3, spot.Z), rgb(126, 122, 114), Enum.Material.Slate)
 					end

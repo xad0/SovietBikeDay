@@ -236,7 +236,51 @@ builders.Oak = function(parent, rand, full)
 	crown(parent, rand, points[#points] + Vector3.new(0, height * 0.2, 0), height * 0.32, if full then 4 else 2, OAK_GREENS, 0.72, 1.25)
 end
 
+-- Orchard tree: short, wide and gnarled, with red apples hanging in the foliage.
+builders.Apple = function(parent, rand, full)
+	local height = rand:NextNumber(12, 16)
+	local base = height * 0.09
+	local points = trunk(parent, rand, height * 0.55, base, base * 0.7, rgb(88, 68, 54), 0, nil, not full)
+	local APPLE_GREENS = { rgb(96, 124, 62), rgb(110, 134, 66), rgb(84, 110, 56) }
+	for i = 1, 4 do
+		local angle = i * math.pi / 2 + rand:NextNumber(-0.4, 0.4)
+		local from = points[#points] - Vector3.new(0, height * 0.1, 0)
+		local to = from + Vector3.new(math.cos(angle) * height * 0.3, height * 0.18, math.sin(angle) * height * 0.3)
+		twigs(parent, rand, from, to, base * 0.45, rgb(84, 64, 50), 2)
+		crown(parent, rand, to + Vector3.new(0, height * 0.06, 0), height * 0.26, 2, APPLE_GREENS, 0.75, 0.7)
+	end
+	crown(parent, rand, points[#points] + Vector3.new(0, height * 0.18, 0), height * 0.28, 2, APPLE_GREENS, 0.75, 0.7)
+	if full then
+		for _ = 1, 7 do
+			local direction = Vector3.new(rand:NextNumber(-1, 1), rand:NextNumber(-0.2, 0.6), rand:NextNumber(-1, 1)).Unit
+			ball(parent, Vector3.new(0.75, 0.75, 0.75), CFrame.new(points[#points] + Vector3.new(0, height * 0.2, 0) + direction * height * 0.3), rgb(186, 56, 44))
+		end
+	end
+end
+
 TreeModels.kinds = { "Birch", "Pine", "Spruce", "Oak" }
+
+-- A bush of leaf cards on a few thin stems, for verges and the forest floor.
+function TreeModels.shrub(folder, position, rand, scale)
+	scale = scale or 1
+	local holder = Instance.new("Model")
+	local greens = { rgb(72, 98, 54), rgb(84, 108, 56), rgb(62, 88, 50), rgb(96, 118, 60) }
+	for _ = 1, 3 do
+		local top = Vector3.new(rand:NextNumber(-1, 1), rand:NextNumber(1.4, 2.4), rand:NextNumber(-1, 1)) * scale
+		limb(holder, Vector3.zero, top, 0.2 * scale, rgb(84, 66, 50), WOOD, false)
+	end
+	crown(holder, rand, Vector3.new(0, 1.6 * scale, 0), 2.1 * scale, 2, greens, 0.7, 0.65)
+	local turn = CFrame.new(position - Vector3.new(0, 0.2, 0)) * CFrame.Angles(0, rand:NextNumber(0, math.pi * 2), 0)
+	local m = Instance.new("Model")
+	m.Name = "Shrub"
+	for _, child in ipairs(holder:GetChildren()) do
+		child.CFrame = turn * child.CFrame
+		child.Parent = m
+	end
+	holder:Destroy()
+	m.Parent = folder
+	return m
+end
 
 -- Builds a tree standing on position. full = the detailed version.
 function TreeModels.build(folder, kind, position, rand, full)
@@ -263,11 +307,7 @@ function TreeModels.undergrowth(folder, position, rand)
 	local roll = rand:NextNumber()
 	local spin = CFrame.new(position) * CFrame.Angles(0, rand:NextNumber(0, math.pi * 2), 0)
 	if roll < 0.5 then
-		local greens = { rgb(72, 98, 54), rgb(84, 108, 56), rgb(62, 88, 50) }
-		for i = 1, 4 do
-			local size = rand:NextNumber(3, 5.5)
-			ball(folder, Vector3.new(size, size * 0.7, size), spin * CFrame.new(rand:NextNumber(-2.5, 2.5), size * 0.3, rand:NextNumber(-2.5, 2.5)), shade(greens[i % 3 + 1], rand, 0.1))
-		end
+		TreeModels.shrub(folder, position, rand, rand:NextNumber(0.9, 1.5))
 	elseif roll < 0.7 then
 		local m = limb(folder, position, position + Vector3.new(0, rand:NextNumber(1.6, 3), 0), rand:NextNumber(1.8, 2.8), rgb(112, 84, 58), WOOD, true)
 		m.Name = "Stump"
