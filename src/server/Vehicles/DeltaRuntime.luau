@@ -308,9 +308,9 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 		noCollideCollider.Part1 = wheel
 		noCollideCollider.Parent = root
 
-		for segment = 0, 17 do
-			local angle0 = segment * math.pi * 2 / 18
-			local angle1 = (segment + 1) * math.pi * 2 / 18
+		for segment = 0, 35 do
+			local angle0 = segment * math.pi * 2 / 36
+			local angle1 = (segment + 1) * math.pi * 2 / 36
 			local from = Vector3.new(0, math.cos(angle0), math.sin(angle0)) * 0.655
 			local to = Vector3.new(0, math.cos(angle1), math.sin(angle1)) * 0.655
 			local overlap = (to - from).Unit * 0.035
@@ -341,9 +341,9 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 				Enum.Material.Metal,
 				Enum.PartType.Cylinder
 			)
-			for segment = 0, 11 do
-				local angle0 = segment * math.pi * 2 / 12
-				local angle1 = (segment + 1) * math.pi * 2 / 12
+			for segment = 0, 23 do
+				local angle0 = segment * math.pi * 2 / 24
+				local angle1 = (segment + 1) * math.pi * 2 / 24
 				local point0 = Vector3.new(
 					side * 0.105,
 					math.cos(angle0) * rimRadius,
@@ -356,8 +356,8 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 				)
 				makeBeam(model, wheel, "RimSegment", point0, point1, 0.023, chrome, Enum.Material.Metal)
 			end
-			for spoke = 0, 8 do
-				local angle0 = spoke * math.pi * 2 / 9
+			for spoke = 0, 15 do
+				local angle0 = spoke * math.pi * 2 / 16
 				local angle1 = angle0 + (if spoke % 2 == 0 then 0.4 else -0.4)
 				local startPoint = Vector3.new(
 					side * 0.17,
@@ -590,7 +590,7 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 	end
 
 	local function addFender(parent: BasePart, parentCenter: Vector3, color: Color3, name: string)
-		local segments = 12
+		local segments = 24
 		local firstAngle = math.rad(-110)
 		local lastAngle = math.rad(110)
 		local radius = 0.84
@@ -700,7 +700,11 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 	brakeLight.Enabled = false
 	brakeLight.Parent = tailLightLens
 
-	makeLocalPart(model, root, "Kickstand", Vector3.new(0.05, 0.05, 0.5), CFrame.new(-0.3, 0.3, -0.35) * CFrame.Angles(math.rad(-35), 0, 0), black, Enum.Material.Metal, Enum.PartType.Block)
+	makeLocalPart(model, root, "KickstandFolded", Vector3.new(0.05, 0.05, 0.4), CFrame.new(-0.3, 0.3, -0.35) * CFrame.Angles(math.rad(-8), 0, 0), black, Enum.Material.Metal, Enum.PartType.Block)
+	local standDownPart = makeLocalPart(model, root, "KickstandDown", Vector3.new(0.05, 0.05, 0.62), CFrame.new(-0.36, 0.2, -0.3) * CFrame.Angles(0, 0, math.rad(55)), black, Enum.Material.Metal, Enum.PartType.Block)
+	standDownPart.Transparency = 1
+	local standFoot = makeLocalPart(model, root, "KickstandFoot", Vector3.new(0.16, 0.04, 0.12), CFrame.new(-0.5, 0.02, -0.3), black, Enum.Material.Metal, Enum.PartType.Block)
+	standFoot.Transparency = 1
 	for _, side in ipairs({ -1, 1 }) do
 		makeLocalPart(model, root, "Footpeg", Vector3.new(0.3, 0.05, 0.05), CFrame.new(side * 0.42, 0.42, -0.2), chrome, Enum.Material.Metal, Enum.PartType.Block)
 		makeLocalPart(model, root, "TurnSignal", Vector3.new(0.1, 0.1, 0.1), CFrame.new(side * 0.3, 1.22, -2.0), Color3.fromRGB(230, 150, 40), Enum.Material.Glass, Enum.PartType.Ball)
@@ -961,6 +965,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 	local lastInputAt = 0
 	-- Crash and stop detection: what the script pushed last frame against what physics gave back.
 	local commandedSpeed = 0
+	local standDown = false
 	local commandedForward = Vector3.zAxis
 	local lastCrashAt = 0
 	local stallReason: string? = nil
@@ -1072,6 +1077,21 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 				beginStart(false)
 			end
 			vehicle:SetAttribute("EngineRunning", drivetrain.isRunning())
+		elseif action == "stand" then
+			if standDown then
+				standDown = false
+			elseif math.abs(commandedSpeed) < 3 then
+				standDown = true
+				input.throttle, input.steer = 0, 0
+			end
+			vehicle:SetAttribute("KickstandDown", standDown)
+			for _, part in ipairs(vehicle:GetDescendants()) do
+				if part.Name == "KickstandDown" or part.Name == "KickstandFoot" then
+					(part :: BasePart).Transparency = if standDown then 0 else 1
+				elseif part.Name == "KickstandFolded" then
+					(part :: BasePart).Transparency = if standDown then 1 else 0
+				end
+			end
 		elseif action == "input" and typeof(value) == "table" then
 			local now = os.clock()
 			if now - (lastCommand[player] or 0) < 1 / 60 then return end
@@ -1150,6 +1170,9 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 	;(connections :: any)[#connections + 1] = RunService.Heartbeat:Connect(function(dt)
 		local occupant = seat.Occupant
 		local deltaTime = math.clamp(dt, 1 / 240, 1 / 20)
+		if standDown then
+			input.throttle, input.steer, input.wheelie = 0, 0, false
+		end
 		headlight.Enabled = occupant ~= nil and drivetrain.isRunning()
 		if not occupant or os.clock() - lastInputAt > 0.5 then
 			input.throttle = 0
@@ -1187,6 +1210,9 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		-- Friction and terrain contact bleed a little speed every frame; trust the drivetrain unless a real hit slowed us.
 		if occupant and commandedSpeed > 0 and commandedSpeed - measuredSpeed < math.max(3.5, commandedSpeed * 0.2) then
 			speed = math.max(measuredSpeed, commandedSpeed)
+		end
+		if standDown then
+			speed = 0
 		end
 		local braking = input.throttle * speed < -0.5
 		brakeLight.Enabled = occupant ~= nil and braking
@@ -1422,7 +1448,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		-- The bike faces +Z, so a right turn is a negative rotation about +Y.
 		targetYaw -= turnRate * deltaTime
 		-- Lean angle that balances the cornering force: tan(lean) = lateral acceleration / g.
-		local targetRoll = if spec.sidecar then 0 else math.clamp(math.atan(metersPerSecond * turnRate / 9.81), -math.rad(48), math.rad(48))
+		local targetRoll = if spec.sidecar then 0 elseif standDown then math.rad(-12) else math.clamp(math.atan(metersPerSecond * turnRate / 9.81), -math.rad(48), math.rad(48))
 		-- A critically damped spring: the lean eases in and out as one smooth curve, with no overshoot,
 		-- instead of switching on and off with the keys.
 		local leanFrequency = 7
