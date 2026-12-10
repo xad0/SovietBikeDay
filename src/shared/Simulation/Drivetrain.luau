@@ -97,8 +97,10 @@ function Drivetrain.new(machine: Machine, tuning: Tuning?)
 		},
 		fullLoadTorqueCurve = {
 			{ rpm = 400, torqueNm = peakTorque * 0.15 }, { rpm = 700, torqueNm = peakTorque * 0.3 },
-			{ rpm = idle, torqueNm = peakTorque * (if twoStroke then 0.5 else 0.68) },
-			{ rpm = 2200, torqueNm = peakTorque * (if twoStroke then 0.7 else 0.88) },
+			{ rpm = idle, torqueNm = peakTorque * (if twoStroke then 0.44 else 0.68) },
+			{ rpm = 2200, torqueNm = peakTorque * (if twoStroke then 0.6 else 0.88) },
+			-- A two-stroke with an expansion chamber "comes on the pipe": torque climbs steeply into the peak.
+			if twoStroke then { rpm = 3200, torqueNm = peakTorque * 0.82 } else { rpm = 2600, torqueNm = peakTorque * 0.95 },
 			{ rpm = peakTorqueRPM, torqueNm = peakTorque + friction },
 			{ rpm = powerRPM, torqueNm = torqueAtPower + friction },
 			{ rpm = redline, torqueNm = torqueAtPower * 0.55 },
@@ -226,10 +228,15 @@ function Drivetrain.new(machine: Machine, tuning: Tuning?)
 
 			local fade = 1 - math.clamp((temperature - 145) / 80, 0, 0.45)
 			local condition = math.clamp(input.condition or 1, 0, 1)
+			-- A cold engine has thick oil and tight clearances: more internal drag and a weaker, lumpier burn.
+			-- A worn one drags too (scored bore, loose rings). Both fade as the engine warms up.
+			local coldness = math.clamp((85 - temperature) / 65, 0, 1)
+			local internalDrag = friction * (0.5 * coldness + 0.8 * (1 - condition))
+			local warmup = 1 - 0.16 * coldness
 			local result = engine.step(state, {
-				throttle = if input.braking then 0 else input.throttle * fade * (0.55 + 0.45 * condition),
+				throttle = if input.braking then 0 else input.throttle * fade * warmup * (0.55 + 0.45 * condition),
 				fuelAvailable = true, ignitionEnabled = ignition and not seized and condition > 0, starterTorqueNm = 0,
-				drivetrainTorqueNm = torque, deltaTimeSeconds = h,
+				drivetrainTorqueNm = torque + (if state.running then internalDrag else 0), deltaTimeSeconds = h,
 			})
 			state = result.state
 			stalled = stalled or result.stalled
