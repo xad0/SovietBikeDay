@@ -316,6 +316,14 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 			local overlap = (to - from).Unit * 0.035
 			makeBeam(model, wheel, "Tyre", from - overlap, to + overlap, 0.12, rubber, Enum.Material.Rubber)
 		end
+		for tread = 0, 35 do
+			local ang = tread * math.pi * 2 / 36
+			makeLocalPart(model, wheel, "TreadBlock", Vector3.new(0.13, 0.05, 0.07), CFrame.new(0, math.cos(ang) * 0.715, math.sin(ang) * 0.715) * CFrame.Angles(ang, 0, 0), rubber, Enum.Material.Rubber, Enum.PartType.Block)
+		end
+		for _, side in ipairs({ -1, 1 }) do
+			makeLocalPart(model, wheel, "AxleNut", Vector3.new(0.06, 0.1, 0.1), CFrame.new(side * 0.21, 0, 0), chrome, Enum.Material.Metal, Enum.PartType.Cylinder)
+		end
+		makeLocalPart(model, wheel, "BrakeDisc", Vector3.new(0.02, 0.62, 0.62), CFrame.new(0.14, 0, 0), silver, Enum.Material.Metal, Enum.PartType.Cylinder)
 		makeLocalPart(model, wheel, "BrakeDrum", Vector3.new(0.26, 0.5, 0.5), CFrame.new(0, 0, 0), black, Enum.Material.Metal, Enum.PartType.Cylinder)
 		local wheelCenter = Vector3.new(0, 0, 0)
 		local rimRadius = 0.54
@@ -700,6 +708,26 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 	brakeLight.Enabled = false
 	brakeLight.Parent = tailLightLens
 
+	-- Extra body detail: teardrop tank ends, seat nose and tail, headlight bucket, levers, filters, bolts.
+	makeLocalPart(model, root, "TankNose", spec.tank * Vector3.new(0.7, 0.75, 0.5), CFrame.new(0, 1.45, 0.3), paint, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+	makeLocalPart(model, root, "TankTail", spec.tank * Vector3.new(0.75, 0.7, 0.45), CFrame.new(0, 1.45, -0.28), paint, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+	makeLocalPart(model, root, "SeatNose", Vector3.new(0.34, 0.18, 0.4), CFrame.new(0, 1.3, -0.35), rubber, Enum.Material.Leather, Enum.PartType.Ball)
+	makeLocalPart(model, root, "SeatTail", Vector3.new(0.6, 0.2, 0.34), CFrame.new(0, 1.33, -1.5), rubber, Enum.Material.Leather, Enum.PartType.Ball)
+	makeLocalPart(model, steeringHead, "HeadlightBucket", Vector3.new(0.46, 0.4, 0.34), CFrame.new(0, 0.1, 0.42), black, Enum.Material.Metal, Enum.PartType.Ball)
+	makeLocalPart(model, root, "AirFilterBox", Vector3.new(0.3, 0.3, 0.42), CFrame.new(0.28, 0.82, -0.5), black, Enum.Material.Metal, Enum.PartType.Block)
+	makeLocalPart(model, root, "OilFiller", Vector3.new(0.1, 0.07, 0.07), CFrame.new(0.4, 0.62, 0.1) * CFrame.Angles(0, 0, math.pi / 2), chrome, Enum.Material.Metal, Enum.PartType.Cylinder)
+	for _, side in ipairs({ -1, 1 }) do
+		makeBeam(model, steeringHead, "BrakeLever", Vector3.new(side * 0.6, 0.4, 0), Vector3.new(side * 0.8, 0.4, 0.2), 0.016, chrome, Enum.Material.Metal)
+		makeBeam(model, steeringHead, "ControlCable", Vector3.new(side * 0.7, 0.4, 0.08), Vector3.new(side * 0.1, 0.05, 0.1), 0.01, black, Enum.Material.Rubber)
+		makeBeam(model, root, "FrameSideTube", Vector3.new(side * 0.22, 0.5, 0.35), Vector3.new(side * 0.22, 1.3, -0.9), 0.04, black, Enum.Material.Metal)
+		for bolt = 0, 5 do
+			local ang = bolt * math.pi / 3
+			makeLocalPart(model, root, "CoverBolt", Vector3.new(0.03, 0.04, 0.04), CFrame.new(side * 0.46, 0.54 + math.cos(ang) * 0.17, -0.08 + math.sin(ang) * 0.17) * CFrame.Angles(0, 0, math.pi / 2), chrome, Enum.Material.Metal, Enum.PartType.Cylinder)
+		end
+	end
+	for fin = 0, 3 do
+		makeLocalPart(model, root, "EngineFinRing", Vector3.new(0.3, 0.025, 0.3), CFrame.new(0, 0.78 + fin * 0.09, 0.24 + fin * 0.04) * CFrame.Angles(math.rad(25), 0, 0), silver, Enum.Material.Metal, Enum.PartType.Cylinder)
+	end
 	makeLocalPart(model, root, "KickstandFolded", Vector3.new(0.05, 0.05, 0.4), CFrame.new(-0.3, 0.3, -0.35) * CFrame.Angles(math.rad(-8), 0, 0), black, Enum.Material.Metal, Enum.PartType.Block)
 	local standDownPart = makeLocalPart(model, root, "KickstandDown", Vector3.new(0.05, 0.05, 0.62), CFrame.new(-0.36, 0.2, -0.3) * CFrame.Angles(0, 0, math.rad(55)), black, Enum.Material.Metal, Enum.PartType.Block)
 	standDownPart.Transparency = 1
