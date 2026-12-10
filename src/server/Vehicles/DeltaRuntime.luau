@@ -295,11 +295,14 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 		coil.Stiffness = 0
 		coil.Damping = 0
 		coil.Visible = true
-		coil.Coils = 9
-		coil.Radius = 0.11 * buildScale
-		coil.Thickness = 0.035 * buildScale
-		coil.Color = BrickColor.new("Black")
+		coil.Coils = 11
+		coil.Radius = 0.13 * buildScale
+		coil.Thickness = 0.05 * buildScale
+		coil.Color = BrickColor.new("Bright red")
 		coil.Parent = root
+		makeBeam(model, root, "ShockTopSeat", top, top + (bottom - top).Unit * 0.06, 0.15, black, Enum.Material.Metal)
+		makeBeam(model, swingarm, "ShockBottomSeat", bottom - swingarmOffset, bottom - swingarmOffset + (top - bottom).Unit * 0.06, 0.15, black, Enum.Material.Metal)
+		makeBeam(model, root, "ShockTopEye", top - Vector3.new(0, 0.0, 0), top + Vector3.new(side * 0.06, 0.05, 0), 0.05, chrome, Enum.Material.Metal)
 	end
 
 	local function addWheel(
@@ -420,8 +423,16 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 		makeBeam(model, root, "EngineCradle", Vector3.new(x, 0.36, 0.5), Vector3.new(x, 0.38, -0.48), 0.055, black, Enum.Material.Metal)
 		makeBeam(model, root, "RearFrameRail", Vector3.new(x, 0.46, -0.52), Vector3.new(x, 1.28, -1.02), 0.06, black, Enum.Material.Metal)
 		makeBeam(model, root, "SeatRail", Vector3.new(x, 1.28, -1.02), Vector3.new(x, 1.27, -1.62), 0.045, black, Enum.Material.Metal)
-		makeBeam(model, steeringHead, "UpperForkTube", Vector3.new(x * 0.82, 0.42, -0.22), Vector3.new(x * 0.82, -0.58, 0.12), 0.06, chrome, Enum.Material.Metal)
-		makeBeam(model, forkLower, "LowerForkTube", Vector3.new(x * 0.82, 0.24, -0.16), Vector3.new(x * 0.72, -0.96, 0.28), 0.075, silver, Enum.Material.Metal)
+		local down = Vector3.new(0, -0.916, 0.401) -- down the fork axis
+		local top = Vector3.new(x * 0.82, 0.42, -0.22)
+		local lowerOrigin = Vector3.new(0, -0.8, 0.35) -- where the lower fork sits relative to the steering head
+		makeBeam(model, steeringHead, "UpperForkTube", top, top + down * 1.3, 0.052, chrome, Enum.Material.Metal)
+		local sliderTop = top - lowerOrigin + down * 0.55
+		makeBeam(model, forkLower, "LowerForkTube", sliderTop, sliderTop + down * 1.75, 0.078, silver, Enum.Material.Metal)
+		makeBeam(model, forkLower, "ForkDustSeal", sliderTop, sliderTop + down * 0.12, 0.092, black, Enum.Material.Rubber)
+		makeBeam(model, forkLower, "ForkSliderCap", sliderTop + down * 1.75, sliderTop + down * 1.82, 0.085, black, Enum.Material.Metal)
+		-- Rubber gaiter on the stanchion: it rides with the head and stops at the seal.
+		makeBeam(model, steeringHead, "ForkGaiter", top + down * 0.12, top + down * 0.58, 0.075, rubber, Enum.Material.Rubber)
 		makeBeam(model, swingarm, "Swingarm", Vector3.new(x * 0.8, -0.25, 0.14), Vector3.new(x * 0.8, -0.645, -1.2), 0.07, black, Enum.Material.Metal)
 	end
 	makeLocalPart(
