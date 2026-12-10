@@ -12,6 +12,7 @@ local SettlementLayout = require(Shared:WaitForChild("Environment"):WaitForChild
 local RoadClearance = require(Shared:WaitForChild("World"):WaitForChild("RoadClearance"))
 
 local HouseModels = require(script.Parent.HouseModels)
+local TreeModels = require(script.Parent.TreeModels)
 local TownExpansion = require(script.Parent.TownExpansion)
 local PlayerSpawnManager = require(script.Parent.PlayerSpawnManager)
 
@@ -456,23 +457,16 @@ end
 
 -- ---------------------------------------------------------------- nature
 
-local function tree(folder, position, kind)
-	local m = model(folder, kind)
-	m.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
-	local base = CFrame.new(position) * CFrame.Angles(0, random:NextNumber(0, math.pi * 2), 0)
-	local scale = random:NextNumber(0.8, 1.3)
-	if kind == "Birch" then
-		post(m, "Trunk", 18 * scale, 1.2 * scale, base * CFrame.new(0, 9 * scale - 0.5, 0), rgb(212, 210, 198), Enum.Material.Wood)
-		for _, offset in ipairs({ Vector3.new(0, 18, 0), Vector3.new(2.5, 15, 1), Vector3.new(-2, 21, -1) }) do
-			ball(m, "Leaves", Vector3.new(7, 8, 7) * scale, base * CFrame.new(offset * scale), rgb(112, 132, 68), Enum.Material.Grass, false)
-		end
-	else
-		post(m, "Trunk", 20 * scale, 1.5 * scale, base * CFrame.new(0, 10 * scale - 0.5, 0), rgb(104, 72, 50), Enum.Material.Wood)
-		for tier = 0, 3 do
-			local width = (11 - tier * 2.4) * scale
-			ball(m, "Needles", Vector3.new(width, 6 * scale, width), base * CFrame.new(0, (11 + tier * 4) * scale, 0), rgb(52, 78, 54), Enum.Material.Grass, false)
-		end
+local function tree(folder, position, kind, full)
+	return TreeModels.build(folder, kind, position, random, full)
+end
+
+local function pickKind(roadId)
+	local roll = random:NextNumber()
+	if roadId == "R2" or roadId == "R1" then
+		return if roll < 0.5 then "Birch" elseif roll < 0.7 then "Oak" elseif roll < 0.85 then "Pine" else "Spruce"
 	end
+	return if roll < 0.3 then "Birch" elseif roll < 0.45 then "Oak" elseif roll < 0.75 then "Pine" else "Spruce"
 end
 
 local function forests(folder)
@@ -483,7 +477,7 @@ local function forests(folder)
 			local steps = math.floor((road.points[i + 1] - road.points[i]).Magnitude / 34)
 			for s = 1, steps do
 				for _, side in ipairs({ -1, 1 }) do
-					if random:NextNumber() < 0.55 and count < 1300 then
+					if random:NextNumber() < 0.8 and count < 1800 then
 						local position, tangent = RoadNetworkData.evaluateSegment(id, i, s / (steps + 1))
 						local across = Vector3.new(-tangent.Z, 0, tangent.X).Unit * side
 						local spot = position + across * (road.width / 2 + random:NextNumber(14, 46))
@@ -491,10 +485,9 @@ local function forests(folder)
 						if isClear(spot.X, spot.Z, 5) then
 							local y = groundAt(spot.X, spot.Z)
 							if y then
-								local kind = if (id == "R2" or id == "R1" or random:NextNumber() < 0.35) then "Birch" else "Pine"
-								tree(folder, Vector3.new(spot.X, y, spot.Z), kind)
+								tree(folder, Vector3.new(spot.X, y, spot.Z), pickKind(id), true)
 								count += 1
-								if count % 60 == 0 then
+								if count % 25 == 0 then
 									task.wait()
 								end
 							end
@@ -529,7 +522,7 @@ end
 
 local function homestead(folder, cf, variant)
 	local m = model(folder, "Homestead")
-	local home = if variant % 3 == 0 then HouseModels.brick(variant) else HouseModels.timber(variant)
+	local home = if variant % 3 == 0 then HouseModels.brick(variant) elseif variant % 3 == 1 then HouseModels.cottage(variant) else HouseModels.timber(variant)
 	home:PivotTo(cf * CFrame.new(0, 1, 4) * home:GetPivot())
 	home.Parent = m
 	-- Front fence with a gate gap, side shed, woodpile and apple tree
@@ -585,24 +578,42 @@ end
 
 local function woods(folder)
 	local count = 0
-	for _ = 1, 60 do
+	for clump = 1, 120 do
 		local cx, cz = random:NextNumber(-4700, 4700), random:NextNumber(-4700, 4700)
-		local birchWood = random:NextNumber() < 0.3
+		-- Each wood has its own mix: birch groves, dark spruce, pine or old oaks.
+		local mix = random:NextNumber()
 		local grid = {}
-		for _ = 1, 90 do
-			local angle, distance = random:NextNumber(0, math.pi * 2), math.sqrt(random:NextNumber()) * 170
+		for _ = 1, 140 do
+			local angle, distance = random:NextNumber(0, math.pi * 2), math.sqrt(random:NextNumber()) * 190
 			local x, z = cx + math.cos(angle) * distance, cz + math.sin(angle) * distance
-			local key = math.floor(x / 13) * 10000 + math.floor(z / 13)
-			if count < 2600 and not grid[key] and isClear(x, z, 8) then
+			local key = math.floor(x / 14) * 10000 + math.floor(z / 14)
+			if count < 3800 and not grid[key] and isClear(x, z, 8) then
 				local y = groundAt(x, z)
 				if y then
 					grid[key] = true
-					tree(folder, Vector3.new(x, y, z), if birchWood or random:NextNumber() < 0.15 then "Birch" else "Pine")
-					count += 1
-					if count % 3 == 0 then
-						ball(folder, "Bush", Vector3.new(5, 3, 5), CFrame.new(x + random:NextNumber(-7, 7), y + 0.8, z + random:NextNumber(-7, 7)), rgb(72, 96, 56), Enum.Material.Grass, false)
+					local roll = random:NextNumber()
+					local kind
+					if mix < 0.25 then
+						kind = if roll < 0.7 then "Birch" elseif roll < 0.85 then "Oak" else "Pine"
+					elseif mix < 0.55 then
+						kind = if roll < 0.7 then "Spruce" elseif roll < 0.9 then "Pine" else "Birch"
+					elseif mix < 0.85 then
+						kind = if roll < 0.7 then "Pine" elseif roll < 0.85 then "Spruce" else "Birch"
+					else
+						kind = if roll < 0.55 then "Oak" elseif roll < 0.8 then "Birch" else "Pine"
 					end
-					if count % 40 == 0 then
+					-- Woods near a road show their detail; the far interior uses the lighter version.
+					local full = RoadClearance.nearest(x, z, 160) < 160
+					tree(folder, Vector3.new(x, y, z), kind, full)
+					count += 1
+					if count % 2 == 0 then
+						local fx, fz = x + random:NextNumber(-9, 9), z + random:NextNumber(-9, 9)
+						local fy = groundAt(fx, fz)
+						if fy and isClear(fx, fz, 4) then
+							TreeModels.undergrowth(folder, Vector3.new(fx, fy, fz), random)
+						end
+					end
+					if count % 20 == 0 then
 						task.wait()
 					end
 				end
@@ -924,14 +935,19 @@ local function homesteads(folder)
 		local road = roads[id]
 		if road and id ~= "R1" then
 			for segment = 1, #road.points - 1 do
-				if count < 48 and (segment + number) % 2 == 0 then
-					local side = if (segment + number) % 4 == 0 then 1 else -1
-					place(id, segment, 0.45, side, 42, 38, function(cf)
-						count += 1
-						homestead(folder, cf, count)
-					end)
-					task.wait()
+				-- Both sides of most lanes, at two points along each stretch, so the lanes feel lived in.
+				for _, t in ipairs({ 0.3, 0.72 }) do
+					for _, side in ipairs({ -1, 1 }) do
+						local roll = random:NextNumber()
+						if count < 170 and roll < 0.42 then
+							place(id, segment, t, side, 42, 38, function(cf)
+								count += 1
+								homestead(folder, cf, count)
+							end)
+						end
+					end
 				end
+				task.wait()
 			end
 		end
 	end

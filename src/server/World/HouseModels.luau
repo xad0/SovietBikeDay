@@ -147,4 +147,20 @@ function HouseModels.brick(variant)
 	})
 end
 
+-- A small cottage: the cheaper wooden house of a pensioner or a summer dacha.
+local COTTAGE_WALLS = { rgb(120, 96, 70), rgb(98, 122, 120), rgb(150, 120, 84), rgb(132, 104, 112) }
+
+function HouseModels.cottage(variant)
+	local index = ((variant or 1) - 1) % #COTTAGE_WALLS + 1
+	return house({
+		name = "House_Cottage", width = 17, length = 25, height = 8, rise = 6, porch = 4, logs = true,
+		wall = COTTAGE_WALLS[index], wallMaterial = Enum.Material.WoodPlanks, gable = COTTAGE_WALLS[index],
+		corner = rgb(200, 190, 164), cornerMaterial = Enum.Material.Wood,
+		trim = rgb(214, 208, 188), trimDark = rgb(70, 52, 40),
+		shutter = if index % 2 == 0 then rgb(66, 104, 126) else rgb(150, 104, 62),
+		door = rgb(86, 78, 70), roof = if index % 2 == 0 then rgb(104, 62, 52) else rgb(122, 118, 108),
+		roofMaterial = if index % 2 == 0 then Enum.Material.CorrodedMetal else Enum.Material.Slate,
+	})
+end
+
 return table.freeze(HouseModels)
