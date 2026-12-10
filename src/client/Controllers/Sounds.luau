@@ -179,7 +179,20 @@ local function attachVehicle(seat: Instance)
 	end
 	table.insert(audio.connections, model:GetAttributeChangedSignal("KickCount"):Connect(function()
 		if nearCamera(seat.Position, ONE_SHOT_RANGE) then
-			playAt(seat, SoundBank.thump, 1.4, 0.6)
+			-- One soft leg-stroke on the lever: low and rounded, with the harsh top end filtered off.
+			local sound = SoundBank.create(SoundBank.thump, groups.Effects)
+			sound.PlaybackSpeed = 0.75
+			sound.Volume = 0.22
+			local soften = Instance.new("EqualizerSoundEffect")
+			soften.HighGain = -16
+			soften.MidGain = -4
+			soften.Parent = sound
+			sound.Parent = seat
+			sound.Ended:Once(function()
+				sound:Destroy()
+			end)
+			sound:Play()
+			Debris:AddItem(sound, 6)
 		end
 	end))
 	for _, switchName in ipairs({ "Ignition", "FuelTap", "Choke" }) do
@@ -253,10 +266,10 @@ local function updateEngine(audio: VehicleAudio, deltaTime: number, focus: Vecto
 			targetVolume *= 0.8 + 0.4 * (math.noise(now * 9, audio.seed) + 0.5)
 		end
 	elseif cranking then
-		-- The starter turning the engine over: slow, lumpy chugging.
-		targetSpeed = (0.4 + 0.05 * math.sin(now * 22)) * audio.pitchScale
-		targetVolume = 0.28 + (if math.sin(now * 14) > 0 then 0.22 else 0)
-		rate = 18
+		-- The engine turning over under the kick: slow, soft chugging, no sudden jumps in volume.
+		targetSpeed = (0.4 + 0.03 * math.sin(now * 12)) * audio.pitchScale
+		targetVolume = 0.14 + 0.1 * (0.5 + 0.5 * math.sin(now * 9))
+		rate = 9
 	else
 		-- Off, or just stalled: it winds down and dies away.
 		targetSpeed = 0.2

@@ -1120,6 +1120,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 	local richTime = 0
 	local richWarned = false
 	local rolledAbove = false -- the bike has been moving, so slowing to a halt in gear is a stop, not a launch
+	local standstillTime = 0 -- how long it has sat still, in gear, with the clutch out and no throttle
 	local _, targetYaw, _ = root.CFrame:ToOrientation()
 	local pitch = 0
 	local sidecarJoint = vehicle:FindFirstChild("SidecarWheelJoint", true) :: Motor6D?
@@ -1475,15 +1476,24 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		if math.abs(speed) > 6 then
 			rolledAbove = true
 		end
-		if occupant and drivetrain.isRunning() and not centrifugal and not automatic and gear >= 1
-			and not input.clutch and os.clock() >= shiftUntil and rolledAbove and speed > -0.5 and speed < 1.2
-			and input.throttle < 0.1 then
+		-- A manual engine cannot idle with the gearbox connected to a motionless wheel: it dies, either
+		-- as you roll to a stop in gear (and that hurts it), or a moment after the clutch is let out at rest.
+		local inGearStopped = occupant ~= nil and drivetrain.isRunning() and not centrifugal and not automatic and gear >= 1
+			and not input.clutch and os.clock() >= shiftUntil and speed > -0.5 and speed < 1.2 and input.throttle < 0.1
+		standstillTime = if inGearStopped then standstillTime + deltaTime else 0
+		if inGearStopped and (rolledAbove or standstillTime > 0.3) then
+			local wasMoving = rolledAbove
 			rolledAbove = false
-			stallReason = "Stalled: you stopped in gear without the clutch. That damaged the engine. Pull the clutch (Shift) before you stop."
+			standstillTime = 0
 			drivetrain.stop()
-			health = math.max(0, health - 4)
-			vehicle:SetAttribute("EngineHealth", math.floor(health))
-			lastHealthNotice = health
+			if wasMoving then
+				stallReason = "Stalled: you stopped in gear without the clutch. That damaged the engine. Pull the clutch (Shift) before you stop."
+				health = math.max(0, health - 4)
+				vehicle:SetAttribute("EngineHealth", math.floor(health))
+				lastHealthNotice = health
+			else
+				stallReason = "Stalled: the bike is in gear with the clutch out. Pull the clutch (Shift) or select neutral."
+			end
 		elseif gear == 0 or not drivetrain.isRunning() then
 			rolledAbove = false
 		end
