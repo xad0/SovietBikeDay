@@ -1264,7 +1264,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		if standDown then
 			input.throttle, input.steer, input.wheelie = 0, 0, false
 		end
-		headlight.Enabled = occupant ~= nil and drivetrain.isRunning()
+		headlight.Enabled = occupant ~= nil and (drivetrain.isRunning() or Workspace:GetAttribute("Night") == true)
 		if not occupant or os.clock() - lastInputAt > 0.5 then
 			input.throttle = 0
 			input.steer = 0
