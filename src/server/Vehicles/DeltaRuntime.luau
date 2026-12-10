@@ -47,7 +47,7 @@ local DeltaRuntime = {}
 
 -- Fuel, spark plug and clutch condition of each rider's bikes, kept for the session so putting a bike
 -- away and spawning it again does not give a full tank and fresh plates.
-local fuelBank: { [number]: { [string]: { fuel: number, plug: number, clutch: number } } } = {}
+local fuelBank: { [number]: { [string]: { fuel: number, plug: number, clutch: number, battery: number, chain: number, tyre: number } } } = {}
 -- Fuel burn is sped up so a tank lasts minutes of play, not hours: real consumption x this.
 local FUEL_TIME_SCALE = 18
 
@@ -981,11 +981,15 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 	-- Tank, spark plug and clutch plates. Small mopeds carry about 4 litres, a sidecar outfit 19.
 	local capacity = if spec.sidecar then 19 elseif centrifugal then 4 else 13
 	local fuel, plug, clutchWear = capacity, 0, 0
+	-- 6 V battery (starter, lights), chain slack and rear tyre pressure.
+	local battery, chainSlack, tyre = 80, 0, 100
+	local chainWarned, punctureWarned, batteryWarned = false, false, false
 	do
 		local rider = ownerPlayer()
 		local saved = if rider and fuelBank[rider.UserId] then fuelBank[rider.UserId][spec.id] else nil
 		if saved then
 			fuel, plug, clutchWear = math.min(saved.fuel, capacity), saved.plug, saved.clutch
+			battery, chainSlack, tyre = saved.battery, saved.chain, saved.tyre
 		end
 	end
 	local plugWarned, clutchWarned, fuelWarned = false, 0, false
@@ -993,6 +997,21 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 	vehicle:SetAttribute("Fuel", math.floor(fuel * 10) / 10)
 	vehicle:SetAttribute("PlugFouling", math.floor(plug))
 	vehicle:SetAttribute("ClutchWear", math.floor(clutchWear))
+	vehicle:SetAttribute("Battery", math.floor(battery))
+	vehicle:SetAttribute("ChainSlack", math.floor(chainSlack))
+	vehicle:SetAttribute("TyrePressure", math.floor(tyre))
+	table.insert(connections, vehicle:GetAttributeChangedSignal("ChainSlack"):Connect(function()
+		local value = vehicle:GetAttribute("ChainSlack")
+		if type(value) == "number" and value < math.floor(chainSlack) then
+			chainSlack = value
+		end
+	end))
+	table.insert(connections, vehicle:GetAttributeChangedSignal("TyrePressure"):Connect(function()
+		local value = vehicle:GetAttribute("TyrePressure")
+		if type(value) == "number" and value > math.ceil(tyre) then
+			tyre = value
+		end
+	end))
 	-- A pump or the workshop writes a better value from outside; the loop below only ever writes rounded wear.
 	table.insert(connections, vehicle:GetAttributeChangedSignal("Fuel"):Connect(function()
 		local value = vehicle:GetAttribute("Fuel")
@@ -1127,6 +1146,8 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			notify("The tank is empty. Refuel at the petrol station or a farm fuel depot.")
 		elseif plug >= 85 then
 			notify("The spark plug is wet and fouled. Clean it (P) before starting.")
+		elseif not kick and battery < 12 then
+			notify("The battery is flat: the starter only clicks. Use the kickstarter (K).")
 		elseif gear ~= 0 and not centrifugal and not automatic and not input.clutch then
 			notify("In gear: hold the clutch (Shift) or select neutral to start.")
 		elseif os.clock() < crankingUntil then
@@ -1137,6 +1158,10 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			-- The engine turns over for a moment first; a cold engine takes longer, and a kick is slower than the starter.
 			local cold = math.clamp((90 - lastTemperature) / 70, 0, 1)
 			crankingUntil = os.clock() + (if kick then 0.4 + 1.1 * cold else 0.5 + 0.9 * cold)
+			if not kick then
+				-- A cold engine is stiff and the starter drains more.
+				battery = math.max(0, battery - (4 + 6 * cold))
+			end
 			vehicle:SetAttribute("Cranking", true)
 			if kick then
 				vehicle:SetAttribute("KickCount", ((vehicle:GetAttribute("KickCount") :: number?) or 0) + 1)
@@ -1321,7 +1346,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		if standDown then
 			input.throttle, input.steer, input.wheelie = 0, 0, false
 		end
-		headlight.Enabled = occupant ~= nil and (drivetrain.isRunning() or Workspace:GetAttribute("Night") == true)
+		headlight.Enabled = occupant ~= nil and battery > 0 and (drivetrain.isRunning() or Workspace:GetAttribute("Night") == true)
 		if not occupant or os.clock() - lastInputAt > 0.5 then
 			input.throttle = 0
 			input.steer = 0
@@ -1511,6 +1536,8 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			assist = automatic,
 			condition = health / 100,
 			clutchCondition = 1 - 0.7 * clutchWear / 100,
+			gripFactor = 0.55 + 0.45 * tyre / 100,
+			chainCondition = 1 - chainSlack / 100,
 			deltaTime = deltaTime,
 		})
 
@@ -1572,6 +1599,50 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 					clutchWarned = 0
 				end
 			end
+			-- Battery: the generator charges it above fast idle; lights and the starter drain it.
+			if result.running and result.rpm > drivetrain.idle * 1.4 then
+				battery = math.min(100, battery + 0.5 * deltaTime)
+			end
+			if headlight.Enabled then
+				battery = math.max(0, battery - (if result.running and result.rpm > drivetrain.idle * 1.4 then 0 else 0.3) * deltaTime)
+			end
+			-- Chain: stretches with every stud ridden, and faster when it is hammered or hauled up on one wheel.
+			if occupant and speed > 1 then
+				chainSlack = math.min(100, chainSlack + math.abs(speed) * deltaTime * 0.0017 * (1 + throttleOpen + wheelie))
+			end
+			-- Punctures: nails, glass and sharp stones, likelier on loose ground and at speed.
+			local grounded = frontHeight ~= nil and rearHeight ~= nil and root.Position.Y - (frontHeight + rearHeight) / 2 < spec.scale + 2.5
+			if occupant and tyre >= 100 and grounded and speed > 15 then
+				local loose = rearMaterial == Enum.Material.Ground or rearMaterial == Enum.Material.Grass or rearMaterial == Enum.Material.Mud
+					or rearMaterial == Enum.Material.Sand or rearMaterial == Enum.Material.Rock
+				if math.random() < (if loose then 0.004 else 0.0012) * deltaTime then
+					tyre = 99
+					notify("Puncture! The rear tyre is going flat. Slow down and get it patched at the garage lift.")
+				end
+			end
+			if tyre < 100 then
+				tyre = math.max(8, tyre - 5 * deltaTime)
+				if occupant and math.abs(speed) > 10 and tyre < 60 then
+					diveVelocity += (if math.random() < 0.5 then -0.35 else 0.35) * (1 - tyre / 60)
+				end
+			end
+			if occupant then
+				if chainSlack >= 60 and not chainWarned then
+					chainWarned = true
+					notify("The chain is badly stretched and wastes power. Get it adjusted at the garage lift.")
+				elseif chainSlack < 40 then
+					chainWarned = false
+				end
+				if battery < 20 and not batteryWarned then
+					batteryWarned = true
+					notify("The battery is low. Keep the revs up to charge it, or kick-start.")
+				elseif battery > 35 then
+					batteryWarned = false
+				end
+			end
+			vehicle:SetAttribute("Battery", math.floor(battery))
+			vehicle:SetAttribute("ChainSlack", math.floor(chainSlack))
+			vehicle:SetAttribute("TyrePressure", math.floor(tyre))
 			vehicle:SetAttribute("Fuel", math.floor(fuel * 10) / 10)
 			vehicle:SetAttribute("PlugFouling", math.floor(plug))
 			vehicle:SetAttribute("ClutchWear", math.floor(clutchWear))
@@ -1653,7 +1724,8 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		-- Exponential approach: moves quickly at first, then settles with no hard stop at full lock.
 		steerPosition += (wantedSteer - steerPosition) * (1 - math.exp(-steerRate * deltaTime))
 		local rolling = math.clamp(speed / 8, -1, 1)
-		local grip = (1 + 0.06 * (tuning.tyres or 0)) * (1 - 0.22 * (((game:GetService("Workspace"):GetAttribute("Wetness") :: number?) or 0)))
+		local tyreGrip = 0.55 + 0.45 * tyre / 100
+		local grip = tyreGrip * (1 + 0.06 * (tuning.tyres or 0)) * (1 - 0.22 * (((game:GetService("Workspace"):GetAttribute("Wetness") :: number?) or 0)))
 		local yawRate = maxYawRate * grip * (1 - 0.3 * math.clamp(math.abs(speed) / 50, 0, 1) / grip)
 		-- Tyres only give so much sideways force: a = speed x turn rate cannot exceed grip x g.
 		-- Past that the bike runs wide instead of turning tighter, and it leans to match.
@@ -1951,7 +2023,13 @@ local function removeVehicle(player: Player)
 		local fuelNow, plugNow, clutchNow = vehicle:GetAttribute("Fuel"), vehicle:GetAttribute("PlugFouling"), vehicle:GetAttribute("ClutchWear")
 		if type(id) == "string" and type(fuelNow) == "number" and type(plugNow) == "number" and type(clutchNow) == "number" then
 			local bank = fuelBank[player.UserId] or {}
-			bank[id] = { fuel = fuelNow, plug = plugNow, clutch = clutchNow }
+			local batteryNow, chainNow, tyreNow = vehicle:GetAttribute("Battery"), vehicle:GetAttribute("ChainSlack"), vehicle:GetAttribute("TyrePressure")
+			bank[id] = {
+				fuel = fuelNow, plug = plugNow, clutch = clutchNow,
+				battery = if type(batteryNow) == "number" then batteryNow else 80,
+				chain = if type(chainNow) == "number" then chainNow else 0,
+				tyre = if type(tyreNow) == "number" then tyreNow else 100,
+			}
 			fuelBank[player.UserId] = bank
 		end
 		local seat = vehicle:FindFirstChild("RiderSeat") :: VehicleSeat?
@@ -2203,15 +2281,19 @@ function DeltaRuntime.start()
 			end
 			local wear = (vehicle:GetAttribute("ClutchWear") :: number?) or 0
 			local plugNow = (vehicle:GetAttribute("PlugFouling") :: number?) or 0
-			if wear < 5 and plugNow < 8 then
-				garageRemote:FireClient(player, false, "Nothing to service: plates and plug are fine.")
+			local chainNow = (vehicle:GetAttribute("ChainSlack") :: number?) or 0
+			local tyreNow = (vehicle:GetAttribute("TyrePressure") :: number?) or 100
+			if wear < 5 and plugNow < 8 and chainNow < 10 and tyreNow >= 100 then
+				garageRemote:FireClient(player, false, "Nothing to service: plates, plug, chain and tyres are fine.")
 				return
 			end
-			local cost = 8 + math.ceil(wear * 0.5)
+			local cost = 8 + math.ceil(wear * 0.5) + math.ceil(chainNow * 0.2) + (if tyreNow < 100 then 6 else 0)
 			if Progression.spend(player, cost) then
 				vehicle:SetAttribute("ClutchWear", 0)
 				vehicle:SetAttribute("PlugFouling", 0)
-				garageRemote:FireClient(player, true, `New clutch plates and a spark plug fitted for {cost} rubles.`)
+				vehicle:SetAttribute("ChainSlack", 0)
+				vehicle:SetAttribute("TyrePressure", 100)
+				garageRemote:FireClient(player, true, `Serviced for {cost} rubles: clutch plates, spark plug, chain adjusted and tyre patched.`)
 			else
 				garageRemote:FireClient(player, false, `Servicing costs {cost} rubles.`)
 			end

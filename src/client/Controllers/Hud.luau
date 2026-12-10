@@ -142,7 +142,7 @@ function Hud.create()
 
 	-- ===== Engine panel =====
 	local enginePanel = Theme.panelFrame({
-		Name = "Engine", Position = UDim2.fromOffset(0, 30), Size = UDim2.fromOffset(280, 262),
+		Name = "Engine", Position = UDim2.fromOffset(0, 30), Size = UDim2.fromOffset(280, 282),
 		BackgroundTransparency = 0.08,
 	}, cluster)
 	local nameText = Theme.text({
@@ -163,8 +163,12 @@ function Hud.create()
 		Position = UDim2.fromOffset(14, 208), Size = UDim2.fromOffset(252, 16), TextSize = 11,
 		Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left,
 	}, enginePanel)
+	local wearText2 = Theme.text({
+		Position = UDim2.fromOffset(14, 226), Size = UDim2.fromOffset(252, 16), TextSize = 11,
+		Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left,
+	}, enginePanel)
 	local brakeTag = Theme.text({
-		Position = UDim2.fromOffset(14, 228), Size = UDim2.fromOffset(252, 28), TextSize = 10, TextWrapped = true,
+		Position = UDim2.fromOffset(14, 246), Size = UDim2.fromOffset(252, 28), TextSize = 10, TextWrapped = true,
 		Font = Enum.Font.GothamBold, TextColor3 = Theme.amber, TextXAlignment = Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Top,
 	}, enginePanel)
@@ -298,6 +302,11 @@ function Hud.create()
 		local clutchWear = (model:GetAttribute("ClutchWear") or 0) :: number
 		wearText.Text = `PLUG {if plugFouling >= 60 then "FOULED (P)" elseif plugFouling >= 30 then "dirty" else "ok"}   CLUTCH {100 - clutchWear}%`
 		wearText.TextColor3 = if plugFouling >= 60 or clutchWear >= 85 then Theme.red elseif plugFouling >= 30 or clutchWear >= 60 then Theme.amber else Theme.muted
+		local battery = (model:GetAttribute("Battery") or 0) :: number
+		local chainSlack = (model:GetAttribute("ChainSlack") or 0) :: number
+		local tyrePressure = (model:GetAttribute("TyrePressure") or 100) :: number
+		wearText2.Text = `BATTERY {battery}%   CHAIN {100 - chainSlack}%   TYRE {if tyrePressure < 100 then "FLAT " .. tyrePressure .. "%" else "ok"}`
+		wearText2.TextColor3 = if battery < 12 or chainSlack >= 80 or tyrePressure < 50 then Theme.red elseif battery < 30 or chainSlack >= 60 or tyrePressure < 100 then Theme.amber else Theme.muted
 		local ignition = model:GetAttribute("Ignition") == true
 		local fuelTap = model:GetAttribute("FuelTap") == true
 		local choke = model:GetAttribute("Choke") == true
