@@ -316,9 +316,9 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 			local overlap = (to - from).Unit * 0.035
 			makeBeam(model, wheel, "Tyre", from - overlap, to + overlap, 0.12, rubber, Enum.Material.Rubber)
 		end
-		for tread = 0, 35 do
-			local ang = tread * math.pi * 2 / 36
-			makeLocalPart(model, wheel, "TreadBlock", Vector3.new(0.13, 0.05, 0.07), CFrame.new(0, math.cos(ang) * 0.715, math.sin(ang) * 0.715) * CFrame.Angles(ang, 0, 0), rubber, Enum.Material.Rubber, Enum.PartType.Block)
+		for tread = 0, 17 do
+			local ang = tread * math.pi * 2 / 18
+			makeLocalPart(model, wheel, "TreadBlock", Vector3.new(0.13, 0.05, 0.14), CFrame.new(0, math.cos(ang) * 0.715, math.sin(ang) * 0.715) * CFrame.Angles(ang, 0, 0), rubber, Enum.Material.Rubber, Enum.PartType.Block)
 		end
 		for _, side in ipairs({ -1, 1 }) do
 			makeLocalPart(model, wheel, "AxleNut", Vector3.new(0.06, 0.1, 0.1), CFrame.new(side * 0.21, 0, 0), chrome, Enum.Material.Metal, Enum.PartType.Cylinder)
@@ -853,6 +853,8 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 
 	prompt.Triggered:Connect(function(player)
 		if seat.Occupant or not player.Character then return end
+		local ownerId = vehicle:GetAttribute("OwnerUserId")
+		if ownerId ~= nil and ownerId ~= player.UserId then return end
 		local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
 		if not humanoid then return end
 		seat:Sit(humanoid)
@@ -994,6 +996,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 	-- Crash and stop detection: what the script pushed last frame against what physics gave back.
 	local commandedSpeed = 0
 	local standDown = false
+	local lastStandAt = 0
 	local commandedForward = Vector3.zAxis
 	local lastCrashAt = 0
 	local stallReason: string? = nil
@@ -1106,6 +1109,8 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			end
 			vehicle:SetAttribute("EngineRunning", drivetrain.isRunning())
 		elseif action == "stand" then
+			if os.clock() - lastStandAt < 0.3 then return end
+			lastStandAt = os.clock()
 			if standDown then
 				standDown = false
 			elseif math.abs(commandedSpeed) < 3 then
@@ -1186,6 +1191,10 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			wheelie, wheelieVelocity, wheelieTime = 0, 0, 0
 			commandedSpeed = 0
 			rolledAbove = false
+			if standDown then
+				standDown = false
+				vehicle:SetAttribute("KickstandDown", false)
+			end
 			vehicle:SetAttribute("Ignition", false)
 			vehicle:SetAttribute("Choke", false)
 			yawRateNow = 0
@@ -1444,6 +1453,9 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			speed = approach(speed, input.throttle * reverseSpeedLimit * 0.5, 5 * deltaTime)
 		else
 			speed = result.speed / metersPerStud
+			if standDown then
+				speed = 0
+			end
 		end
 		if not occupant then
 			speed = 0
@@ -1652,7 +1664,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 	end)
 end
 
-local SPAWN_COOLDOWN = 1.5
+local SPAWN_COOLDOWN = 3
 -- Places tried around the player, as (right, forward) multiples of the vehicle scale.
 local spawnSpots = {
 	Vector2.new(5, 0), Vector2.new(-5, 0), Vector2.new(0, 7), Vector2.new(5, 6),
@@ -1751,11 +1763,11 @@ local function spawnFor(player: Player, id: any, controlRemote: RemoteEvent): (b
 	if os.clock() - (lastSpawn[player] or -SPAWN_COOLDOWN) < SPAWN_COOLDOWN then
 		return false, "One moment before the next one."
 	end
+	lastSpawn[player] = os.clock() -- failures cool down too, so a spammer cannot loop the raycasts
 	local frame = findSpawnFrame(spec, root)
 	if not frame then
 		return false, "No room here. Move to open ground."
 	end
-	lastSpawn[player] = os.clock()
 	removeVehicle(player)
 
 	local vehicle = createVehicle(spec, frame)
@@ -1810,7 +1822,15 @@ function DeltaRuntime.start()
 	local controlRemote = getRemote(remotes, "DeltaControl")
 	local garageRemote = getRemote(remotes, "Garage")
 
+	local garageCalls: { [Player]: { number } } = {}
 	garageRemote.OnServerEvent:Connect(function(player, action, id, upgradeId, tier)
+		if typeof(action) ~= "string" then return end
+		local now = os.clock()
+		local bucket = garageCalls[player] or { 0, 0 }
+		if now - bucket[1] > 1 then bucket[1], bucket[2] = now, 0 end
+		bucket[2] += 1
+		garageCalls[player] = bucket
+		if bucket[2] > 12 then return end
 		if action == "buy" then
 			local spec = findSpec(id)
 			if not spec then
