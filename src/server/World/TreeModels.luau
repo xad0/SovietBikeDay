@@ -52,15 +52,45 @@ local function shade(color, rand, amount)
 	return Color3.new(math.clamp(color.R * k, 0, 1), math.clamp(color.G * k, 0, 1), math.clamp(color.B * k, 0, 1))
 end
 
--- A clump of leaves made of overlapping lumps in slightly different greens.
-local function crown(parent, rand, centre, radius, lumps, greens, flatten)
-	for i = 1, lumps do
-		local direction = Vector3.new(rand:NextNumber(-1, 1), rand:NextNumber(-0.5, 1), rand:NextNumber(-1, 1))
+-- One leaf card: a thin flat plate. Many of these at random tilts read as real foliage from the road,
+-- where a plain sphere reads as a green balloon.
+local function leaf(parent, cf, width, length, color)
+	local p = part(parent, "Leaves", Vector3.new(width, 0.08, length), cf, color, GRASS, false)
+	p.CastShadow = false
+	return p
+end
+
+-- A clump of foliage: a dark, shaded core for depth, then leaf cards scattered over a flattened shell
+-- and tilted every which way, each in a slightly different green.
+local function crown(parent, rand, centre, radius, lumps, greens, flatten, leafSize)
+	flatten = flatten or 0.8
+	leafSize = leafSize or 1
+	-- Dark inner mass so gaps between the cards are not see-through
+	local core = shade(greens[1], rand, 0.05)
+	core = Color3.new(core.R * 0.62, core.G * 0.62, core.B * 0.62)
+	ball(parent, Vector3.new(radius * 1.3, radius * 1.3 * flatten, radius * 1.3), CFrame.new(centre), core)
+	local cards = lumps * 5
+	for _ = 1, cards do
+		local direction = Vector3.new(rand:NextNumber(-1, 1), rand:NextNumber(-0.45, 1), rand:NextNumber(-1, 1))
 		direction = if direction.Magnitude > 0.01 then direction.Unit else Vector3.yAxis
-		local offset = direction * radius * rand:NextNumber(0.2, 0.75)
-		local width = radius * rand:NextNumber(0.9, 1.5)
-		local colour = shade(greens[rand:NextInteger(1, #greens)], rand, 0.08)
-		ball(parent, Vector3.new(width, width * (flatten or 0.8), width), CFrame.new(centre + offset), colour)
+		local offset = Vector3.new(direction.X, direction.Y * flatten, direction.Z) * radius * rand:NextNumber(0.55, 1.0)
+		local colour = shade(greens[rand:NextInteger(1, #greens)], rand, 0.1)
+		-- Upper cards catch more light
+		local lift = 1 + 0.12 * math.max(direction.Y, 0)
+		colour = Color3.new(math.min(colour.R * lift, 1), math.min(colour.G * lift, 1), math.min(colour.B * lift, 1))
+		local frame = CFrame.new(centre + offset) * CFrame.Angles(rand:NextNumber(-1.2, 1.2), rand:NextNumber(0, math.pi * 2), rand:NextNumber(-1.2, 1.2))
+		leaf(parent, frame, rand:NextNumber(1.4, 2.3) * leafSize, rand:NextNumber(1.8, 3) * leafSize, colour)
+	end
+end
+
+-- A branch that forks into twigs, each ending near the point where a foliage clump will sit.
+local function twigs(parent, rand, from, to, diameter, color, count)
+	limb(parent, from, to, diameter, color, WOOD, false)
+	for _ = 1, count do
+		local t = rand:NextNumber(0.45, 0.95)
+		local start = from:Lerp(to, t)
+		local spread = Vector3.new(rand:NextNumber(-1, 1), rand:NextNumber(0.1, 0.8), rand:NextNumber(-1, 1)) * (to - from).Magnitude * 0.35
+		limb(parent, start, start + spread, diameter * 0.45, color, WOOD, false)
 	end
 end
 
@@ -128,11 +158,11 @@ builders.Birch = function(parent, rand, full)
 		local reach = height * rand:NextNumber(0.12, 0.2) * (1.15 - t * 0.5)
 		local to = from + Vector3.new(math.cos(angle) * reach, reach * 0.45, math.sin(angle) * reach)
 		if full then
-			limb(parent, from, to, base * 0.3, rgb(190, 186, 174), WOOD, false)
+			twigs(parent, rand, from, to, base * 0.3, rgb(190, 186, 174), 3)
 		end
-		crown(parent, rand, to + Vector3.new(0, height * 0.03, 0), height * rand:NextNumber(0.13, 0.18), if full then 4 else 3, BIRCH_GREENS, 0.75)
+		crown(parent, rand, to + Vector3.new(0, height * 0.03, 0), height * rand:NextNumber(0.13, 0.18), if full then 3 else 2, BIRCH_GREENS, 0.75, 0.9)
 	end
-	crown(parent, rand, crownTop + Vector3.new(0, height * 0.04, 0), height * 0.17, if full then 5 else 3, BIRCH_GREENS, 0.8)
+	crown(parent, rand, crownTop + Vector3.new(0, height * 0.04, 0), height * 0.17, if full then 3 else 2, BIRCH_GREENS, 0.8, 0.9)
 end
 
 builders.Pine = function(parent, rand, full)
@@ -154,9 +184,9 @@ builders.Pine = function(parent, rand, full)
 		if full then
 			limb(parent, Vector3.new(0, y - height * 0.03, 0), centre, base * 0.3, rgb(96, 66, 46), WOOD, false)
 		end
-		crown(parent, rand, centre, reach, if full then 4 else 2, PINE_GREENS, 0.38)
+		crown(parent, rand, centre, reach, if full then 3 else 2, PINE_GREENS, 0.38, 0.8)
 	end
-	crown(parent, rand, points[#points] + Vector3.new(0, height * 0.015, 0), height * 0.09, 2, PINE_GREENS, 0.6)
+	crown(parent, rand, points[#points] + Vector3.new(0, height * 0.015, 0), height * 0.09, 1, PINE_GREENS, 0.6, 0.8)
 end
 
 builders.Spruce = function(parent, rand, full)
@@ -170,14 +200,18 @@ builders.Spruce = function(parent, rand, full)
 		local y = height * (0.12 + 0.82 * t)
 		local radius = width * (1 - t) ^ 0.9 + 1.2
 		local colour = SPRUCE_GREENS[(i - 1) % #SPRUCE_GREENS + 1]
-		-- Drooping branch tips: a wide flat plate and, in full detail, four lobes pulling it out
-		ball(parent, Vector3.new(radius * 2, height * 0.06, radius * 2), CFrame.new(0, y, 0) * CFrame.Angles(0, rand:NextNumber(0, 3), 0), shade(colour, rand, 0.06))
-		if full and radius > 3 then
-			for lobe = 1, 3 do
-				local angle = lobe * 2.1 + i
-				ball(parent, Vector3.new(radius * 0.9, height * 0.045, radius * 0.9),
-					CFrame.new(math.cos(angle) * radius * 0.62, y - height * 0.025, math.sin(angle) * radius * 0.62), shade(colour, rand, 0.1))
+		-- A dark disc for the whorl, then sprigs fanning outward and drooping at the tips
+		ball(parent, Vector3.new(radius * 1.2, height * 0.04, radius * 1.2), CFrame.new(0, y, 0), shade(colour, rand, 0.05))
+		local sprigs = if full then 7 else 4
+		for k = 1, sprigs do
+			local angle = (k / sprigs) * math.pi * 2 + rand:NextNumber(-0.3, 0.3) + i
+			local out = Vector3.new(math.cos(angle), 0, math.sin(angle))
+			local tip = out * radius + Vector3.new(0, -height * 0.035, 0)
+			if full and radius > 2.5 then
+				limb(parent, Vector3.new(0, y, 0), tip, math.max(0.12, radius * 0.05), rgb(80, 58, 44), WOOD, false)
 			end
+			local frame = CFrame.lookAt(Vector3.new(0, y, 0) + out * radius * 0.55 + Vector3.new(0, -height * 0.015, 0), tip) * CFrame.Angles(0, 0, rand:NextNumber(-0.3, 0.3))
+			leaf(parent, frame * CFrame.new(0, 0, -radius * 0.3), radius * 0.75 + 0.8, radius * 0.9 + 1.2, shade(colour, rand, 0.1))
 		end
 	end
 	ball(parent, Vector3.new(2, height * 0.1, 2), CFrame.new(0, height * 0.99, 0), SPRUCE_GREENS[1])
@@ -196,10 +230,10 @@ builders.Oak = function(parent, rand, full)
 		local from = points[#points] - Vector3.new(0, height * rand:NextNumber(0, 0.08), 0)
 		local reach = height * rand:NextNumber(0.28, 0.4)
 		local to = from + Vector3.new(math.cos(angle) * reach, height * rand:NextNumber(0.12, 0.26), math.sin(angle) * reach)
-		limb(parent, from, to, base * 0.5, rgb(82, 63, 50), WOOD, false)
-		crown(parent, rand, to + Vector3.new(0, height * 0.06, 0), height * rand:NextNumber(0.24, 0.32), if full then 5 else 3, OAK_GREENS, 0.72)
+		twigs(parent, rand, from, to, base * 0.5, rgb(82, 63, 50), if full then 4 else 2)
+		crown(parent, rand, to + Vector3.new(0, height * 0.06, 0), height * rand:NextNumber(0.24, 0.32), if full then 4 else 2, OAK_GREENS, 0.72, 1.25)
 	end
-	crown(parent, rand, points[#points] + Vector3.new(0, height * 0.2, 0), height * 0.32, if full then 5 else 3, OAK_GREENS, 0.72)
+	crown(parent, rand, points[#points] + Vector3.new(0, height * 0.2, 0), height * 0.32, if full then 4 else 2, OAK_GREENS, 0.72, 1.25)
 end
 
 TreeModels.kinds = { "Birch", "Pine", "Spruce", "Oak" }

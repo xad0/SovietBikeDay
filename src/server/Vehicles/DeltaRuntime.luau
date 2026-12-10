@@ -50,10 +50,10 @@ local metersPerStud = 0.28
 local reverseSpeedLimit = 5
 local throttleResponse = 5 -- how fast the twist grip opens, in full turns per second
 local maxSteerDegrees = 28
-local steerResponse = 30 -- how fast the handlebars move towards the rider's input, in full locks per second
-local steerReturn = 24 -- and how fast they come back to centre when the rider lets go or reverses
+local steerResponse = 13 -- how fast the handlebars move towards the rider's input, in full locks per second
+local steerReturn = 11 -- and how fast they come back to centre when the rider lets go or reverses
 local steerSpeedFade = 0.3 -- how much of the lock is lost by the time the bike is at full speed (fast bikes twitch otherwise)
-local yawSmoothing = 45 -- how quickly the turn rate follows the handlebars; removes the stepped feel of a held key
+local yawSmoothing = 16 -- how quickly the turn rate follows the handlebars; removes the stepped feel of a held key
 -- Wheelies: hold X with the throttle open, clutch out, in gear. The balance point is about 40 degrees.
 local wheelieMaxAngle = 1.15 -- past this the bike loops out
 local wheelieGravity = 6.2 -- pulls the front back down, per radian
@@ -1540,18 +1540,18 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		if metersPerSecond * math.abs(turnRate) > lateralLimit then
 			turnRate = math.sign(turnRate) * lateralLimit / metersPerSecond
 		end
-		-- The lean follows the turn the rider is asking for, not the smoothed yaw, so it never trails the bars.
-		local demandedTurn = turnRate
 		-- Ease the turn rate towards the target so the bike never snaps into a corner.
 		yawRateNow += (turnRate - yawRateNow) * math.min(deltaTime * yawSmoothing, 1)
 		turnRate = yawRateNow
 		-- The bike faces +Z, so a right turn is a negative rotation about +Y.
 		targetYaw -= turnRate * deltaTime
 		-- Lean angle that balances the cornering force: tan(lean) = lateral acceleration / g.
-		local targetRoll = if spec.sidecar then 0 elseif standDown then math.rad(-12) else math.clamp(math.atan(speed * metersPerStud * demandedTurn / 9.81), -math.rad(48), math.rad(48))
+		local targetRoll = if spec.sidecar then 0 elseif standDown then math.rad(-12) else math.clamp(math.atan(speed * metersPerStud * turnRate / 9.81), -math.rad(48), math.rad(48))
 		-- A critically damped spring: the lean eases in and out as one smooth curve, with no overshoot,
 		-- instead of switching on and off with the keys.
-		local leanFrequency = 22 -- settles in about a fifth of a second, so the lean keeps up with the bars
+		-- The lean follows the smoothed turn rate and then the spring below, so the bike heels over
+		-- progressively (about half a second) instead of snapping to full lean the moment a key goes down.
+		local leanFrequency = 6.5
 		-- Exact step of a critically damped spring, stable at any frame time (a slow server frame cannot make it explode).
 		local decay = math.exp(-leanFrequency * deltaTime)
 		local offset = roll - targetRoll
