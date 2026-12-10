@@ -700,6 +700,13 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 	brakeLight.Enabled = false
 	brakeLight.Parent = tailLightLens
 
+	makeLocalPart(model, root, "Kickstand", Vector3.new(0.05, 0.05, 0.5), CFrame.new(-0.3, 0.3, -0.35) * CFrame.Angles(math.rad(-35), 0, 0), black, Enum.Material.Metal, Enum.PartType.Block)
+	for _, side in ipairs({ -1, 1 }) do
+		makeLocalPart(model, root, "Footpeg", Vector3.new(0.3, 0.05, 0.05), CFrame.new(side * 0.42, 0.42, -0.2), chrome, Enum.Material.Metal, Enum.PartType.Block)
+		makeLocalPart(model, root, "TurnSignal", Vector3.new(0.1, 0.1, 0.1), CFrame.new(side * 0.3, 1.22, -2.0), Color3.fromRGB(230, 150, 40), Enum.Material.Glass, Enum.PartType.Ball)
+		makeLocalPart(model, root, "EngineSideCover", Vector3.new(0.05, 0.34, 0.4), CFrame.new(side * 0.27, 0.62, -0.18), silver, Enum.Material.Metal, Enum.PartType.Block)
+	end
+	makeLocalPart(model, root, "RearMudflap", Vector3.new(0.26, 0.24, 0.03), CFrame.new(0, 0.62, -2.1), rubber, Enum.Material.Rubber, Enum.PartType.Block)
 	makeLocalPart(
 		model,
 		root,
@@ -1175,7 +1182,12 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		pitch += (targetPitch - pitch) * math.min(deltaTime * 8, 1)
 
 		local velocity = root.AssemblyLinearVelocity
-		local speed = velocity:Dot(flatForward)
+		local measuredSpeed = velocity:Dot(flatForward)
+		local speed = measuredSpeed
+		-- Friction and terrain contact bleed a little speed every frame; trust the drivetrain unless a real hit slowed us.
+		if occupant and commandedSpeed > 0 and commandedSpeed - measuredSpeed < math.max(3.5, commandedSpeed * 0.2) then
+			speed = math.max(measuredSpeed, commandedSpeed)
+		end
 		local braking = input.throttle * speed < -0.5
 		brakeLight.Enabled = occupant ~= nil and braking
 		if automatic and occupant and drivetrain.isRunning() and os.clock() - lastShiftAt > 0.6 then
