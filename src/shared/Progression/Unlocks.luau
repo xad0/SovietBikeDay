@@ -9,7 +9,7 @@ export type Spec = { id: string, category: string, powerHp: number }
 Unlocks.starterId = "Ring_R13"
 
 -- Lifetime rubles earned for ranks 1, 2, 3, 4.
-local RANK_AT = { 0, 400, 1500, 4000 }
+local RANK_AT = { 0, 300, 1200, 3500 }
 Unlocks.rankNames = { "Novice", "Rider", "Courier", "Master" }
 Unlocks.maxRank = #RANK_AT
 

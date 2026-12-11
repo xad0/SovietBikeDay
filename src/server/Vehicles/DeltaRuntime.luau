@@ -1708,7 +1708,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		else
 			if occupant and airTime >= 0.9 and os.clock() - spawnedAt > 3 then
 				local rider = Players:GetPlayerFromCharacter(occupant.Parent)
-				local bonus = math.min(25, math.floor((airTime - 0.6) * 8))
+				local bonus = math.min(35, math.floor((airTime - 0.6) * 12))
 				if rider and bonus >= 5 and Progression.award(rider, bonus) then
 					notify(`Air time {string.format("%.1f", airTime)}s: +{bonus} rubles`)
 				end
@@ -1820,7 +1820,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			-- Down again: a long wheelie pays a bonus.
 			if occupant and wheelieTime >= 1.2 then
 				local rider = Players:GetPlayerFromCharacter(occupant.Parent)
-				local bonus = math.min(20, math.floor(wheelieTime * 2))
+				local bonus = math.min(30, math.floor(wheelieTime * 3))
 				if rider and Progression.award(rider, bonus) then
 					notify(`Wheelie {string.format("%.1f", wheelieTime)}s: +{bonus} rubles`)
 				end

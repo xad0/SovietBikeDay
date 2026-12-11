@@ -17,8 +17,12 @@ export type Tuning = { [string]: number }
 local Upgrades = {}
 
 Upgrades.startingRubles = 150
--- About half a ruble a second of normal riding: the first rank-up takes a quarter of an hour, not a minute or two.
-Upgrades.studsPerRuble = 70
+-- Pacing. A stud a second is about a km/h, so a moped at cruising speed earns about a ruble a second and a
+-- fast motorcycle about two: faster machines earn more, which is what makes buying the next one worth it.
+-- Rough targets from a fresh start: first rank-up in about 5 minutes, a second-hand motorcycle after 10-15,
+-- the top rank after about an hour. Running costs (fuel 3-4 rubles a litre, servicing 8-40, engine rebuilds)
+-- take a tenth to a fifth of what a ride earns, so money is tight early and comfortable later.
+Upgrades.studsPerRuble = 35
 
 Upgrades.list = {
 	{ id = "cooling", name = "Cooling fins", effect = "+18% cooling airflow", prices = { 60, 130, 260 },
