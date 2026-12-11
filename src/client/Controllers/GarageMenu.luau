@@ -284,6 +284,21 @@ function GarageMenu.start(onUpgrade: (any) -> ())
 		showToast(ok, message)
 	end)
 	accessRemote.OnClientEvent:Connect(showToast)
+
+	-- Nobody starts with a bike: a new player is sent straight to the garage list to buy one.
+	task.spawn(function()
+		for _ = 1, 60 do
+			if player:GetAttribute("Owned") ~= nil then
+				break
+			end
+			task.wait(0.5)
+		end
+		local ok, owned = pcall(HttpService.JSONDecode, HttpService, (player:GetAttribute("Owned") or "{}") :: string)
+		if player:GetAttribute("CanSpawnAny") ~= true and ok and next(owned) == nil then
+			setOpen(true)
+			showToast(true, "Welcome! You need a bike to start. Pick one and press UNLOCK to buy it.")
+		end
+	end)
 end
 
 return table.freeze(GarageMenu)

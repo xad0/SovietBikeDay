@@ -19,6 +19,7 @@ type Profile = {
 	owned: { [string]: boolean }, -- vehicles bought with rubles
 	condition: { [string]: number }, -- engine health per vehicle, 0-100
 	stock: { [string]: { [string]: number } }, -- parts bought but not yet fitted: vehicle id -> upgrade id -> count
+	version: number,
 	loaded: boolean,
 	dirty: boolean,
 }
@@ -69,7 +70,7 @@ end
 
 local function load(player: Player)
 	local profile: Profile = {
-		rubles = Upgrades.startingRubles, earned = 0, vehicles = {}, owned = {}, condition = {}, stock = {}, loaded = false, dirty = false,
+		rubles = Upgrades.startingRubles, earned = 0, vehicles = {}, owned = {}, condition = {}, stock = {}, version = 2, loaded = false, dirty = false,
 	}
 	local saved: any = nil
 	local ok = store ~= nil and retry(function()
@@ -88,6 +89,11 @@ local function load(player: Player)
 			profile.owned = if type(saved.owned) == "table" then saved.owned else {}
 			profile.condition = if type(saved.condition) == "table" then saved.condition else {}
 			profile.stock = if type(saved.stock) == "table" then saved.stock else {}
+			-- Saves from before bikes had to be bought: the starter was free, so keep it for those players.
+			if saved.version ~= 2 then
+				profile.owned[Unlocks.starterId] = true
+				profile.dirty = true
+			end
 		end
 	end
 	profiles[player] = profile
@@ -104,7 +110,7 @@ local function save(player: Player)
 		(store :: DataStore):UpdateAsync(tostring(player.UserId), function()
 			return {
 				rubles = profile.rubles, earned = profile.earned, vehicles = profile.vehicles,
-				owned = profile.owned, condition = profile.condition, stock = profile.stock,
+				owned = profile.owned, condition = profile.condition, stock = profile.stock, version = 2,
 			}
 		end)
 	end)
@@ -185,13 +191,86 @@ function Progression.isInfinite(player: Player): boolean
 	return infinite[player] == true
 end
 
--- Starter machine, anything bought, or anything at all for the owner and approved players.
+-- Anything bought, or anything at all for the owner and approved players. Nobody starts with a bike.
 function Progression.canUse(player: Player, vehicleId: string): boolean
-	if Access.isAdmin(player) or vehicleId == Unlocks.starterId then
+	if Access.isAdmin(player) then
 		return true
 	end
 	local profile = profiles[player]
 	return profile ~= nil and profile.owned[vehicleId] == true
+end
+
+-- Rubles worth of upgrades fitted to a bike (what they cost new).
+function Progression.partsValue(player: Player, vehicleId: string, category: string): number
+	local profile = profiles[player]
+	local tuning = profile and profile.vehicles[vehicleId]
+	if not tuning then
+		return 0
+	end
+	local total = 0
+	for _, upgrade in ipairs(Upgrades.list) do
+		for level = 0, (tuning[upgrade.id] or 0) - 1 do
+			total += Upgrades.price(upgrade, category, level) or 0
+		end
+	end
+	return total
+end
+
+-- True when the player has bought this model (approval does not count: only what is in the garage can be sold).
+function Progression.owns(player: Player, vehicleId: string): boolean
+	local profile = profiles[player]
+	return profile ~= nil and profile.owned[vehicleId] == true
+end
+
+-- What the dealer would pay for this bike now, or nil if the player does not own it.
+function Progression.dealerOffer(player: Player, spec: Unlocks.Spec): number?
+	local profile = profiles[player]
+	if not profile or profile.owned[spec.id] ~= true then
+		return nil
+	end
+	return Unlocks.dealerOffer(spec, profile.condition[spec.id] or 100, Progression.partsValue(player, spec.id, spec.category))
+end
+
+-- Takes a bike out of the garage, with its fitted parts and wear. Returns what it was (for a buyer) or nil.
+function Progression.removeBike(player: Player, vehicleId: string): ({ tuning: Tuning, condition: number }?)
+	local profile = profiles[player]
+	if not profile or profile.owned[vehicleId] ~= true then
+		return nil
+	end
+	local taken = { tuning = table.clone(profile.vehicles[vehicleId] or {}), condition = profile.condition[vehicleId] or 100 }
+	profile.owned[vehicleId] = nil
+	profile.vehicles[vehicleId] = nil
+	profile.condition[vehicleId] = nil
+	profile.dirty = true
+	publish(player, profile)
+	return taken
+end
+
+-- Puts a bike in the garage as bought, keeping the parts and wear it had. False if the model is already owned.
+function Progression.addBike(player: Player, vehicleId: string, bike: { tuning: Tuning, condition: number }?): boolean
+	local profile = profiles[player]
+	if not profile or profile.owned[vehicleId] == true then
+		return false
+	end
+	profile.owned[vehicleId] = true
+	if bike then
+		profile.vehicles[vehicleId] = if next(bike.tuning) then bike.tuning else nil
+		profile.condition[vehicleId] = if bike.condition >= 100 then nil else bike.condition
+	end
+	profile.dirty = true
+	publish(player, profile)
+	return true
+end
+
+-- Pays rubles that do not count towards rank (sales are not income from riding).
+function Progression.pay(player: Player, amount: number)
+	local profile = profiles[player]
+	if not profile or amount ~= amount then
+		return
+	end
+	profile.rubles = math.min(MAX_BALANCE, profile.rubles + math.floor(math.clamp(amount, 0, MAX_BALANCE)))
+	profile.dirty = true
+	player:SetAttribute("Rubles", profile.rubles)
 end
 
 function Progression.unlock(player: Player, spec: Unlocks.Spec, name: string): (boolean, string)

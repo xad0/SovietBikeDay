@@ -16,10 +16,10 @@ Unlocks.maxRank = #RANK_AT
 -- Rank needed to buy a vehicle of each class.
 local TIER: { [string]: number } = { Mopeds = 1, Motorcycles = 2, Sidecars = 3 }
 
--- Whether a player may use a vehicle: approved players use anything, everyone else the starter
--- and what they bought. `owned` is the decoded "Owned" attribute.
+-- Whether a player may use a vehicle: approved players use anything, everyone else only what they
+-- bought. Nobody starts with a bike. `owned` is the decoded "Owned" attribute.
 function Unlocks.canUse(vehicleId: string, canSpawnAny: boolean, owned: { [string]: boolean }): boolean
-	return canSpawnAny or vehicleId == Unlocks.starterId or owned[vehicleId] == true
+	return canSpawnAny or owned[vehicleId] == true
 end
 
 function Unlocks.rank(earned: number): number
@@ -42,13 +42,16 @@ function Unlocks.tier(spec: Spec): number
 end
 
 function Unlocks.price(spec: Spec): number
-	if spec.id == Unlocks.starterId then
-		return 0
-	end
 	local base = if spec.category == "Mopeds" then 100 + spec.powerHp * 40
 		elseif spec.category == "Motorcycles" then 250 + spec.powerHp * 30
 		else 500 + spec.powerHp * 30
 	return math.floor(base / 10 + 0.5) * 10
+end
+
+-- What the dealer pays for a bike: half the new price, less for a worn engine, plus a share of the fitted parts.
+function Unlocks.dealerOffer(spec: Spec, health: number, partsValue: number): number
+	local wear = 0.5 + 0.5 * math.clamp(health, 0, 100) / 100
+	return math.max(10, math.floor((Unlocks.price(spec) * 0.5 * wear + partsValue * 0.4) / 5 + 0.5) * 5)
 end
 
 local REPAIR_PER_POINT: { [string]: number } = { Mopeds = 0.5, Motorcycles = 0.9, Sidecars = 1.2 }

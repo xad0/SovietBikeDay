@@ -16,7 +16,7 @@ export type Tuning = { [string]: number }
 
 local Upgrades = {}
 
-Upgrades.startingRubles = 150
+Upgrades.startingRubles = 300 -- enough for any moped, since every player has to buy their first bike
 -- About half a ruble a second of normal riding: the first rank-up takes a quarter of an hour, not a minute or two.
 Upgrades.studsPerRuble = 70
 

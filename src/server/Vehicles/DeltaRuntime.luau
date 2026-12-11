@@ -2058,7 +2058,7 @@ local function spawnFor(player: Player, id: any, controlRemote: RemoteEvent): (b
 		return false, "Unknown vehicle."
 	end
 	if not Progression.canUse(player, spec.id) then
-		return false, "Locked. Unlock this vehicle in the garage first."
+		return false, "You do not own this bike yet. Buy it in the garage menu (M)."
 	end
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
