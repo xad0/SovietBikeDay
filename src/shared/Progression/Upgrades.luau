@@ -95,6 +95,19 @@ function Upgrades.price(upgrade: Upgrade, category: string, currentLevel: number
 	return if base then math.floor(base * (CATEGORY_PRICE[category] or 1) / 5 + 0.5) * 5 else nil
 end
 
+-- Rubles of upgrades fitted at these levels, priced as new.
+function Upgrades.partsValue(tuning: Tuning?, category: string): number
+	local total = 0
+	if tuning then
+		for _, upgrade in ipairs(Upgrades.list) do
+			for level = 0, (tuning[upgrade.id] or 0) - 1 do
+				total += Upgrades.price(upgrade, category, level) or 0
+			end
+		end
+	end
+	return total
+end
+
 -- Power relative to stock. The single source of truth for the engine model and the shop.
 function Upgrades.powerMultiplier(tuning: Tuning?): number
 	local function level(id: string): number

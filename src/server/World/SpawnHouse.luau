@@ -527,4 +527,109 @@ function SpawnHouse.buildShop(parent: Instance, center: Vector3, toRoad: Vector3
 	return true
 end
 
+local function signText(parent: BasePart, text: string, face: Enum.NormalId, color: Color3)
+	local gui = Instance.new("SurfaceGui")
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 40
+	gui.Face = face
+	gui.Parent = parent
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.Text = text
+	label.TextScaled = true
+	label.Font = Enum.Font.GothamBlack
+	label.TextColor3 = color
+	label.Parent = gui
+end
+
+local function promptAnchor(model: Model, name: string, cf: CFrame, action: string, object: string): ProximityPrompt
+	local anchor = part(model, name .. "Anchor", Vector3.new(1, 1, 1), cf, rgb(255, 255, 255), Enum.Material.SmoothPlastic, false)
+	anchor.Transparency = 1
+	anchor.CanQuery = false
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = name
+	prompt.ActionText = action
+	prompt.ObjectText = object
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = 16
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = anchor
+	return prompt
+end
+
+-- The bike market: a fenced lot with a booth. Players list their own bikes for sale here and buy the ones others list.
+function SpawnHouse.buildMarket(parent: Instance, center: Vector3, toRoad: Vector3): boolean
+	local W, D = 36, 26
+	local site = prepareSite(parent, "BikeMarket", center, toRoad, W, D)
+	if not site then
+		return false
+	end
+	local model, floorY, at = site.model, site.floorY, site.at
+	part(model, "Yard", Vector3.new(W, 0.2, D), at(0, 0.1, 0), rgb(96, 96, 92), Enum.Material.Asphalt)
+	-- Painted bays for the bikes on offer
+	for bay = -3, 3 do
+		part(model, "BayLine", Vector3.new(0.3, 0.05, 6), at(bay * 4.4, 0.23, 5), rgb(226, 218, 190), Enum.Material.SmoothPlastic, false)
+	end
+	-- Low fence along the sides and back, open at the road
+	for _, side in ipairs({ -1, 1 }) do
+		part(model, "FenceSide", Vector3.new(0.4, 3, D), at(side * (W / 2 - 0.2), 1.7, 0), rgb(122, 96, 66), Enum.Material.WoodPlanks)
+	end
+	part(model, "FenceBack", Vector3.new(W, 3, 0.4), at(0, 1.7, D / 2 - 0.2), rgb(122, 96, 66), Enum.Material.WoodPlanks)
+	-- The booth
+	part(model, "BoothFloor", Vector3.new(8, 0.3, 6), at(0, 0.3, D / 2 - 4), rgb(110, 108, 100), Enum.Material.Concrete)
+	part(model, "BoothBack", Vector3.new(8, 7, 0.5), at(0, 3.8, D / 2 - 1.2), rgb(70, 96, 128), Enum.Material.WoodPlanks)
+	part(model, "BoothSideL", Vector3.new(0.5, 7, 5), at(-3.75, 3.8, D / 2 - 3.7), rgb(70, 96, 128), Enum.Material.WoodPlanks)
+	part(model, "BoothSideR", Vector3.new(0.5, 7, 5), at(3.75, 3.8, D / 2 - 3.7), rgb(70, 96, 128), Enum.Material.WoodPlanks)
+	part(model, "BoothRoof", Vector3.new(10, 0.6, 7.5), at(0, 7.6, D / 2 - 3.8) * CFrame.Angles(math.rad(8), 0, 0), rgb(80, 82, 80), Enum.Material.Metal, false)
+	part(model, "Counter", Vector3.new(7, 0.5, 1.6), at(0, 3.5, D / 2 - 5.9), rgb(112, 78, 50), Enum.Material.Wood)
+	-- Signboard on posts above the entrance
+	for _, side in ipairs({ -1, 1 }) do
+		part(model, "SignPost", Vector3.new(0.6, 12, 0.6), at(side * (W / 2 - 1), 6, -D / 2 + 0.5), rgb(70, 56, 42), Enum.Material.Wood)
+	end
+	local board = part(model, "SignBoard", Vector3.new(W - 4, 3, 0.5), at(0, 11, -D / 2 + 0.5), rgb(32, 44, 34), Enum.Material.Wood, false)
+	signText(board, "BIKE MARKET  -  BUY AND SELL", Enum.NormalId.Front, rgb(236, 226, 196))
+	local lamp = part(model, "Lamp", Vector3.new(1, 1, 1), at(0, 6.5, D / 2 - 4), rgb(255, 224, 160), Enum.Material.Neon, false)
+	local light = Instance.new("PointLight")
+	light.Range = 28
+	light.Brightness = 1.2
+	light.Color = lamp.Color
+	light.Shadows = false
+	light.Parent = lamp
+
+	local prompt = promptAnchor(model, "MarketPrompt", at(0, 5, D / 2 - 7), "Open bike market", "Used bikes")
+	prompt:SetAttribute("Tab", "buy")
+	Workspace:SetAttribute("MarketPosition", Vector3.new(center.X, floorY, center.Z))
+	return true
+end
+
+-- A separate sell spot: ride up and sell your bike to the dealer, or list it for other players.
+function SpawnHouse.buildSellSpot(parent: Instance, center: Vector3, toRoad: Vector3): boolean
+	local W, D = 18, 14
+	local site = prepareSite(parent, "BikeSellSpot", center, toRoad, W, D)
+	if not site then
+		return false
+	end
+	local model, floorY, at = site.model, site.floorY, site.at
+	part(model, "Pad", Vector3.new(W, 0.2, D), at(0, 0.1, 0), rgb(112, 108, 98), Enum.Material.Concrete)
+	part(model, "PadFrame", Vector3.new(W - 3, 0.05, D - 3), at(0, 0.23, -0.5), rgb(190, 60, 44), Enum.Material.SmoothPlastic, false)
+	part(model, "PadInner", Vector3.new(W - 3.6, 0.06, D - 3.6), at(0, 0.24, -0.5), rgb(112, 108, 98), Enum.Material.Concrete, false)
+	-- An arch over the entrance
+	for _, side in ipairs({ -1, 1 }) do
+		part(model, "ArchPost", Vector3.new(0.7, 10, 0.7), at(side * (W / 2 - 0.8), 5, -D / 2 + 0.6), rgb(70, 56, 42), Enum.Material.Wood)
+	end
+	local board = part(model, "SignBoard", Vector3.new(W - 1, 2.6, 0.5), at(0, 9.5, -D / 2 + 0.6), rgb(150, 44, 34), Enum.Material.Wood, false)
+	signText(board, "SELL YOUR BIKE", Enum.NormalId.Front, rgb(240, 232, 204))
+	-- Cash hut at the back
+	part(model, "HutBack", Vector3.new(6, 6.5, 0.5), at(0, 3.5, D / 2 - 0.5), rgb(150, 82, 62), Enum.Material.Brick)
+	part(model, "HutSideL", Vector3.new(0.5, 6.5, 3.5), at(-2.75, 3.5, D / 2 - 2.5), rgb(150, 82, 62), Enum.Material.Brick)
+	part(model, "HutSideR", Vector3.new(0.5, 6.5, 3.5), at(2.75, 3.5, D / 2 - 2.5), rgb(150, 82, 62), Enum.Material.Brick)
+	part(model, "HutRoof", Vector3.new(7, 0.5, 5), at(0, 7, D / 2 - 2.6), rgb(80, 82, 80), Enum.Material.Metal, false)
+	part(model, "HutCounter", Vector3.new(5, 0.4, 1.2), at(0, 3.4, D / 2 - 4), rgb(112, 78, 50), Enum.Material.Wood)
+	local prompt = promptAnchor(model, "SellSpotPrompt", at(0, 4.5, D / 2 - 5), "Sell a bike", "Dealer")
+	prompt:SetAttribute("Tab", "sell")
+	Workspace:SetAttribute("SellSpotPosition", Vector3.new(center.X, floorY, center.Z))
+	return true
+end
+
 return table.freeze(SpawnHouse)

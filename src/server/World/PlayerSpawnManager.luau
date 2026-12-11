@@ -231,10 +231,14 @@ function PlayerSpawnManager.reservedAreas(): { { x: number, z: number, radius: n
 	local pad = origin + roadside * SPAWN_OFFSET_STUDS
 	local yard = pad + roadside * (10 + 8 + DEPTH_HALF)
 	local shop = pad - tangent * 54 + roadside * 14
+	local market = pad + tangent * 80 + roadside * 14
+	local sellSpot = pad + tangent * 130 + roadside * 14
 	return {
 		{ x = pad.X, z = pad.Z, radius = 16 },
 		{ x = yard.X, z = yard.Z, radius = 52 },
 		{ x = shop.X, z = shop.Z, radius = 20 },
+		{ x = market.X, z = market.Z, radius = 26 },
+		{ x = sellSpot.X, z = sellSpot.Z, radius = 16 },
 	}
 end
 
@@ -276,6 +280,17 @@ function PlayerSpawnManager.start(): CFrame
 		local shopBuilt, shopProblem = pcall(SpawnHouse.buildShop, houseFolder, shopCentre, -roadside)
 		if not shopBuilt then
 			warn("[PlayerSpawnManager] Parts shop failed: " .. tostring(shopProblem))
+		end
+		-- The bike market and the separate sell spot stand east of the yard, along the road.
+		local marketCentre = position + tangent * 80 + roadside * 14
+		local marketBuilt, marketProblem = pcall(SpawnHouse.buildMarket, houseFolder, marketCentre, -roadside)
+		if not marketBuilt then
+			warn("[PlayerSpawnManager] Bike market failed: " .. tostring(marketProblem))
+		end
+		local sellCentre = position + tangent * 130 + roadside * 14
+		local sellBuilt, sellProblem = pcall(SpawnHouse.buildSellSpot, houseFolder, sellCentre, -roadside)
+		if not sellBuilt then
+			warn("[PlayerSpawnManager] Sell spot failed: " .. tostring(sellProblem))
 		end
 	end
 

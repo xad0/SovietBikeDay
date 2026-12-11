@@ -203,17 +203,7 @@ end
 -- Rubles worth of upgrades fitted to a bike (what they cost new).
 function Progression.partsValue(player: Player, vehicleId: string, category: string): number
 	local profile = profiles[player]
-	local tuning = profile and profile.vehicles[vehicleId]
-	if not tuning then
-		return 0
-	end
-	local total = 0
-	for _, upgrade in ipairs(Upgrades.list) do
-		for level = 0, (tuning[upgrade.id] or 0) - 1 do
-			total += Upgrades.price(upgrade, category, level) or 0
-		end
-	end
-	return total
+	return Upgrades.partsValue(if profile then profile.vehicles[vehicleId] else nil, category)
 end
 
 -- True when the player has bought this model (approval does not count: only what is in the garage can be sold).
