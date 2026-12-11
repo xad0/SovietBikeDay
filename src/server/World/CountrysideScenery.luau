@@ -621,6 +621,60 @@ local function outhouse(folder, cf)
 	part(m, "Door", Vector3.new(2, 5.2, 0.3), cf * CFrame.new(0, 3, -1.75), DARK_WOOD, Enum.Material.Wood, false)
 end
 
+-- A used bike for the market yard: wheels, frame, tank and bars, in the seller's colour.
+local function parkedBike(parent, cf, colour)
+	wheel(parent, cf * CFrame.new(0, 1.4, 2.6) * CFrame.Angles(0, math.pi / 2, 0), 2.8, 0.7)
+	wheel(parent, cf * CFrame.new(0, 1.4, -2.6) * CFrame.Angles(0, math.pi / 2, 0), 2.8, 0.7)
+	part(parent, "Frame", Vector3.new(0.5, 0.6, 4.6), cf * CFrame.new(0, 2.4, 0), METAL, Enum.Material.Metal, false)
+	ball(parent, "Tank", Vector3.new(1.3, 1, 2.2), cf * CFrame.new(0, 3.3, 0.7), colour, Enum.Material.SmoothPlastic, false)
+	part(parent, "Seat", Vector3.new(0.9, 0.4, 2), cf * CFrame.new(0, 3.1, -1.4), rgb(34, 32, 30), Enum.Material.Leather, false)
+	part(parent, "Bars", Vector3.new(2.4, 0.2, 0.2), cf * CFrame.new(0, 3.9, 2.2), METAL, Enum.Material.Metal, false)
+	part(parent, "Fork", Vector3.new(0.3, 2.6, 0.3), cf * CFrame.new(0, 2.6, 2.4) * CFrame.Angles(math.rad(-18), 0, 0), METAL, Enum.Material.Metal, false)
+	part(parent, "Engine", Vector3.new(1.1, 1.1, 1.3), cf * CFrame.new(0, 1.9, 0.2), rgb(120, 122, 118), Enum.Material.Metal, false)
+end
+
+-- The used bike market: a gravel yard of parked machines, a counter and a hand-painted board. Walk up to
+-- the counter and use the prompt to open the market (listings, inspections and haggling).
+local function bikeMarket(folder, cf)
+	local m = model(folder, "BikeMarket")
+	Workspace:SetAttribute("MarketPosition", cf.Position)
+	foundation(m, cf, 52, 36)
+	part(m, "Gravel", Vector3.new(52, 0.3, 36), cf * CFrame.new(0, 0.3, 0), rgb(124, 118, 106), Enum.Material.Gravel, false)
+	local colours = { rgb(150, 54, 44), rgb(70, 106, 138), rgb(198, 168, 70), rgb(96, 118, 84), rgb(170, 170, 160) }
+	for index = 1, 5 do
+		local spot = cf * CFrame.new(-20 + (index - 1) * 10, 0.4, 8) * CFrame.Angles(0, math.rad(({ 12, -8, 18, -14, 6 })[index]), 0)
+		parkedBike(m, spot, colours[index])
+		local tag = part(m, "PriceTag", Vector3.new(2.2, 1.4, 0.15), spot * CFrame.new(0, 3.6, -3.2), rgb(236, 226, 190), Enum.Material.Wood, false)
+		sign(tag, "?? rub", rgb(120, 40, 34))
+	end
+	-- Counter under an awning at the back
+	part(m, "Counter", Vector3.new(14, 3.4, 3), cf * CFrame.new(0, 2, -13), WOOD, Enum.Material.WoodPlanks)
+	for _, x in ipairs({ -7, 7 }) do
+		post(m, "AwningPost", 11, 0.5, cf * CFrame.new(x, 5.5, -13), DARK_WOOD, Enum.Material.Wood)
+	end
+	part(m, "Awning", Vector3.new(16, 0.4, 7), cf * CFrame.new(0, 11, -12) * CFrame.Angles(math.rad(10), 0, 0), rgb(150, 52, 42), Enum.Material.Fabric, false)
+	local board = part(m, "Board", Vector3.new(15, 3.2, 0.4), cf * CFrame.new(0, 14, -15.6), rgb(226, 218, 190), Enum.Material.Wood, false)
+	sign(board, "BIKE MARKET · USED & BARGAINS", rgb(120, 40, 34), Enum.NormalId.Front)
+	for _, x in ipairs({ -7, 7 }) do
+		post(m, "BoardPost", 14, 0.5, cf * CFrame.new(x, 7, -15.8), DARK_WOOD, Enum.Material.Wood)
+	end
+	-- Plank fence along the sides and back
+	for x = -26, 26, 4 do
+		part(m, "Fence", Vector3.new(0.5, 3.4, 0.4), cf * CFrame.new(x, 1.7, 18), WOOD, Enum.Material.WoodPlanks, false)
+	end
+	local anchor = part(m, "MarketPromptAnchor", Vector3.new(1, 1, 1), cf * CFrame.new(0, 4.4, -10.8), rgb(255, 255, 255), Enum.Material.SmoothPlastic, false)
+	anchor.Transparency = 1
+	anchor.CanQuery = false
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "MarketPrompt"
+	prompt.ActionText = "Browse used bikes"
+	prompt.ObjectText = "Bike market"
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = 14
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = anchor
+end
+
 -- ---------------------------------------------------------------- nature
 
 local function tree(folder, position, kind, full)
@@ -1275,6 +1329,15 @@ function CountrysideScenery.build()
 	place("R10", 3, 0.5, 1, 36, 14, function(cf) grainSilo(folder, cf) end)
 	for index, spot in ipairs({ { "R4", 1 }, { "R6", 3 }, { "R9", 2 }, { "R12", 3 } }) do
 		place(spot[1], spot[2], 0.55, if index % 2 == 0 then 1 else -1, 22, 6, function(cf) outhouse(folder, cf) end)
+	end
+
+	-- The used bike market claims a free roadside spot near the village (first one that fits)
+	for _, spot in ipairs({ { "R2", 2, 0.4, 1 }, { "R3", 2, 0.3, 1 }, { "R2", 5, 0.3, 1 }, { "R11", 2, 0.4, -1 }, { "R5", 3, 0.5, 1 }, { "R3", 3, 0.5, -1 } }) do
+		local cf = roadside(spot[1], spot[2], spot[3], spot[4], 24, 32)
+		if cf then
+			bikeMarket(folder, cf)
+			break
+		end
 	end
 
 	-- Moped jumps beside the quieter lanes
