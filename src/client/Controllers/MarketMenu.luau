@@ -5,6 +5,7 @@
 
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -194,6 +195,7 @@ function MarketMenu.start()
 					shown += 1
 					local spec = specOf(item.vehicleId)
 					local mine = item.seller == player.UserId
+					local fitted = if item.parts > 0 then tostring(item.parts) .. " upgrade levels fitted" else "stock engine"
 					local card = row(rows, shown, 62)
 					Theme.text({
 						Position = UDim2.fromOffset(12, 6), Size = UDim2.fromOffset(380, 22), Font = Enum.Font.GothamBlack,
@@ -202,7 +204,7 @@ function MarketMenu.start()
 					Theme.text({
 						Position = UDim2.fromOffset(12, 32), Size = UDim2.fromOffset(420, 20), TextSize = 12, TextColor3 = Theme.muted,
 						TextXAlignment = Enum.TextXAlignment.Left,
-						Text = `{item.sellerName}  -  condition {item.condition}%  -  {if item.parts > 0 then `{item.parts} upgrade levels fitted` else "stock engine"}`,
+						Text = `{item.sellerName}  -  condition {item.condition}%  -  {fitted}`,
 					}, card)
 					Theme.text({
 						Position = UDim2.fromOffset(440, 18), Size = UDim2.fromOffset(90, 24), Text = `{item.price}`,
@@ -347,7 +349,8 @@ function MarketMenu.start()
 		end
 	end)
 	local function refresh()
-		if window.Visible then
+		-- Do not rebuild under someone who is typing a price
+		if window.Visible and not UserInputService:GetFocusedTextBox() then
 			rebuild()
 		end
 	end

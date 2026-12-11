@@ -246,11 +246,19 @@ function Market.start(remotes: Instance, deps: { removeSpawned: (Player, string)
 					say(player, false, "The seller no longer has it.")
 					return
 				end
+				if not Progression.addBike(player, listing.vehicleId, taken) then
+					-- The buyer's garage could not take it: put everything back
+					Progression.pay(player, listing.price)
+					if seller and seller.Parent == Players then
+						Progression.addBike(seller, listing.vehicleId, taken)
+					end
+					say(player, false, "The sale fell through. You were not charged.")
+					return
+				end
 				if seller then
 					deps.removeSpawned(seller, listing.vehicleId)
 				end
 				listings[listing.id] = nil
-				Progression.addBike(player, listing.vehicleId, taken)
 				if seller then
 					Progression.pay(seller, listing.price)
 					say(seller, true, `Your {bikeSpec.name} sold for {listing.price} rubles.`)
