@@ -27,6 +27,23 @@ function Wallet.start()
 		Font = Enum.Font.GothamBlack, TextSize = 20, TextXAlignment = Enum.TextXAlignment.Right, Text = "0",
 	}, panel)
 
+	-- The time of day, next to the balance
+	local Lighting = game:GetService("Lighting")
+	local clockPanel = Theme.panelFrame({
+		Name = "Clock", Position = UDim2.fromOffset(198, 14), Size = UDim2.fromOffset(92, 40), BackgroundTransparency = 0.08,
+	}, gui)
+	local clockText = Theme.text({
+		Size = UDim2.fromScale(1, 1), Font = Enum.Font.GothamBlack, TextSize = 20, Text = "--:--",
+	}, clockPanel)
+	local function showClock()
+		local time = Lighting.ClockTime
+		local hours = math.floor(time) % 24
+		local minutes = math.floor((time - math.floor(time)) * 60)
+		clockText.Text = string.format("%02d:%02d", hours, minutes)
+	end
+	Lighting:GetPropertyChangedSignal("ClockTime"):Connect(showClock)
+	showClock()
+
 	local function pop(change: number)
 		local gain = change > 0
 		local label = Theme.text({
