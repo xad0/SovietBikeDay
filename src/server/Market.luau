@@ -1,5 +1,5 @@
 --!strict
--- The bike market. Two ways to sell a bike, both only at the market lot or the sell spot:
+-- The Turgus (bike market). Two ways to sell a bike, both only at the market lot or the sell spot:
 --   * to the dealer, who pays a fixed offer straight away;
 --   * listed for other players, who can buy it for the price the seller sets.
 -- A listed bike stays in the seller's garage (and cannot be ridden) until it sells or the listing is cancelled.
@@ -158,7 +158,7 @@ function Market.start(remotes: Instance, deps: { removeSpawned: (Player, string)
 		end
 		lastCall[player] = now
 		if not nearMarket(player) then
-			say(player, false, "Go to the bike market or the sell spot first.")
+			say(player, false, "Go to the Turgus or the sell spot first.")
 			return
 		end
 		local spec = if action == "buy" then nil else findSpec(a)
