@@ -17,7 +17,8 @@ export type Tuning = { [string]: number }
 local Upgrades = {}
 
 Upgrades.startingRubles = 150
-Upgrades.studsPerRuble = 12
+-- About half a ruble a second of normal riding: the first rank-up takes a quarter of an hour, not a minute or two.
+Upgrades.studsPerRuble = 70
 
 Upgrades.list = {
 	{ id = "cooling", name = "Cooling fins", effect = "+18% cooling airflow", prices = { 60, 130, 260 },

@@ -63,7 +63,11 @@ local yawSmoothing = 16 -- how quickly the turn rate follows the handlebars; rem
 -- Wheelies: hold X with the throttle open, clutch out, in gear. The balance point is about 40 degrees.
 local wheelieMaxAngle = 1.15 -- past this the bike loops out
 local wheelieGravity = 6.2 -- pulls the front back down, per radian
-local wheelieDamping = 2.4
+local wheelieDamping = 1.6
+-- Below the balance point gravity pulls the nose down; above it the bike tips over backwards, so a
+-- wheelie is never held for you: the rider feathers the throttle and the rear brake to stay near it.
+local wheelieBalance = 0.42 -- gravity starts to lose its grip here
+local wheelieTipping = 0.72 -- and has fully reversed by here (the tipping point is about 0.57 rad, 33 degrees)
 local wheelieLift = 5.6 -- angular acceleration at full throttle in first gear on a strong bike
 local maxYawRate = 2.4 -- radians per second at low speed
 
@@ -1704,7 +1708,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		else
 			if occupant and airTime >= 0.9 and os.clock() - spawnedAt > 3 then
 				local rider = Players:GetPlayerFromCharacter(occupant.Parent)
-				local bonus = math.min(60, math.floor((airTime - 0.6) * 25))
+				local bonus = math.min(25, math.floor((airTime - 0.6) * 8))
 				if rider and bonus >= 5 and Progression.award(rider, bonus) then
 					notify(`Air time {string.format("%.1f", airTime)}s: +{bonus} rubles`)
 				end
@@ -1798,11 +1802,12 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		if lifting then
 			lift = throttleOpen * wheelieLift * wheelieEase * (1.35 - 0.2 * math.min(gear, 4))
 		end
-		local brakeDrag = if input.throttle < 0 then 5 else 0
+		local brakeDrag = if input.throttle < 0 then 6 else 0
 		if wheelie < 0.02 and not lifting then
 			wheelie, wheelieVelocity = 0, 0
 		else
-			local acceleration = lift - wheelieGravity * math.sin(wheelie) - wheelieDamping * wheelieVelocity - brakeDrag * math.min(wheelie, 1)
+			local restoring = wheelieGravity * math.sin(wheelie) * (1 - 2 * math.clamp((wheelie - wheelieBalance) / (wheelieTipping - wheelieBalance), 0, 1))
+			local acceleration = lift - restoring - wheelieDamping * wheelieVelocity - brakeDrag * math.min(wheelie, 1)
 			wheelieVelocity += acceleration * deltaTime
 			wheelie = math.max(0, wheelie + wheelieVelocity * deltaTime)
 			if wheelie == 0 then
@@ -1815,7 +1820,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			-- Down again: a long wheelie pays a bonus.
 			if occupant and wheelieTime >= 1.2 then
 				local rider = Players:GetPlayerFromCharacter(occupant.Parent)
-				local bonus = math.min(50, math.floor(wheelieTime * 6))
+				local bonus = math.min(20, math.floor(wheelieTime * 2))
 				if rider and Progression.award(rider, bonus) then
 					notify(`Wheelie {string.format("%.1f", wheelieTime)}s: +{bonus} rubles`)
 				end
@@ -1827,7 +1832,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			wheelie, wheelieVelocity, wheelieTime = 0.9, -2.5, 0
 			diveVelocity -= 1.2
 			drivetrain.stop()
-			notify("Looped out! Ease off the throttle to hold a wheelie. Press F to restart.")
+			notify("Looped out! Past the balance point only the rear brake (S) brings it back. Press F to restart.")
 		end
 		vehicle:SetAttribute("Wheelie", wheelie > 0.1)
 		balance.CFrame = CFrame.fromOrientation(pitch + dive - wheelie, targetYaw, roll)
