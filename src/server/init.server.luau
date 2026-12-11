@@ -250,3 +250,4 @@ require(script.AdminMenu).start()
 
 local DeltaRuntime = require(script.Vehicles.DeltaRuntime)
 DeltaRuntime.start()
+require(script.Market).start(DeltaRuntime.applyUsedState)

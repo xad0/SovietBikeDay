@@ -218,6 +218,18 @@ function Progression.unlock(player: Player, spec: Unlocks.Spec, name: string): (
 	return true, `{name} is yours! Pick it from the garage.`
 end
 
+-- Gives a vehicle to a player outright (second-hand market purchases). The caller has taken the money.
+function Progression.grantOwned(player: Player, vehicleId: string): boolean
+	local profile = profiles[player]
+	if not profile or type(vehicleId) ~= "string" then
+		return false
+	end
+	profile.owned[vehicleId] = true
+	profile.dirty = true
+	publish(player, profile)
+	return true
+end
+
 -- Pays for fuel and servicing. Fails (and takes nothing) when the player cannot afford it.
 function Progression.spend(player: Player, amount: number): boolean
 	local profile = profiles[player]

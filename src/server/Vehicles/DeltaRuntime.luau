@@ -2120,6 +2120,26 @@ local function removeImportedVehicles()
 	end
 end
 
+-- Second-hand bikes arrive worn: sets the fuel, plug, clutch, chain and tyre a rider will find when they
+-- first spawn the bike (the engine health goes through Progression). Session only, like the rest.
+function DeltaRuntime.applyUsedState(player: Player, vehicleId: string, state: { [string]: number })
+	local spec = findSpec(vehicleId)
+	if not spec then
+		return
+	end
+	local capacity = if spec.sidecar then 19 elseif spec.category == "Mopeds" then 4 else 13
+	local bank = fuelBank[player.UserId] or {}
+	bank[vehicleId] = {
+		fuel = capacity * math.clamp(state.fuelFraction or 0.3, 0, 1),
+		plug = math.clamp(state.plug or 0, 0, 100),
+		clutch = math.clamp(state.clutch or 0, 0, 100),
+		battery = if spec.category == "Mopeds" then 0 else 55,
+		chain = math.clamp(state.chain or 0, 0, 100),
+		tyre = math.clamp(state.tyre or 100, 8, 100),
+	}
+	fuelBank[player.UserId] = bank
+end
+
 function DeltaRuntime.start()
 	removeImportedVehicles()
 	local remotes = ReplicatedStorage:FindFirstChild("Remotes") or Instance.new("Folder")
