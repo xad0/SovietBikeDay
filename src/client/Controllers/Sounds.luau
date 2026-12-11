@@ -419,8 +419,13 @@ function Sounds.start()
 	rain.Volume = 0
 	rain.Parent = SoundService
 	local birdsVolume = ambience.Volume
+	local lastWetness = -1
 	RunService.Heartbeat:Connect(function()
 		local wetness = (Workspace:GetAttribute("Wetness") :: number?) or 0
+		if wetness == lastWetness then
+			return
+		end
+		lastWetness = wetness
 		rain.Volume = SoundBank.rain.volume * wetness
 		ambience.Volume = birdsVolume * (1 - 0.8 * wetness)
 		if wetness > 0.02 and not rain.IsPlaying then

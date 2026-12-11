@@ -40,8 +40,16 @@ function WeatherFX.start()
 		if not camera then
 			return
 		end
+		if wetness <= 0.05 then
+			if rain.Enabled then
+				rain.Enabled = false
+			end
+			return
+		end
 		emitterPart.Position = camera.CFrame.Position + Vector3.new(0, 45, 0)
-		rain.Enabled = wetness > 0.05
+		if not rain.Enabled then
+			rain.Enabled = true
+		end
 		rain.Rate = 520 * wetness
 	end)
 end

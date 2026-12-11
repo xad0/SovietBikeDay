@@ -155,6 +155,8 @@ function WorldBootstrap.start(): CFrame
 		if not swept then
 			warn("[WorldBootstrap] Road sweep failed: " .. tostring(sweepFailure))
 		end
+		-- The loading screen waits for this
+		Workspace:SetAttribute("WorldReady", true)
 	end)
 
 	vehicleSpawnCFrame = PlayerSpawnManager.start()

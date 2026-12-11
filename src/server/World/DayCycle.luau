@@ -68,7 +68,10 @@ function DayCycle.start()
 		if elapsed >= 0.25 then
 			elapsed = 0
 			apply(clock, base, wet)
-			Workspace:SetAttribute("Wetness", wet)
+			-- Only tell clients when it actually moved: it is replicated to everyone
+			if math.abs((Workspace:GetAttribute("Wetness") :: number? or -1) - wet) > 0.01 or (wet == 0 and Workspace:GetAttribute("Wetness") ~= 0) then
+				Workspace:SetAttribute("Wetness", wet)
+			end
 		end
 	end)
 end
