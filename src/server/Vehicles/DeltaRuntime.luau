@@ -16,6 +16,7 @@ local VehicleRoster = require(ReplicatedStorage.Shared.VehicleDefinitions.Vehicl
 local VehicleDetails = require(script.Parent.VehicleDetails)
 local TunedParts = require(script.Parent.TunedParts)
 local Switches = require(script.Parent.Switches)
+local Market = require(script.Parent.Parent.Market)
 local TorusMesh = require(script.Parent.TorusMesh)
 
 -- Smooth tyre and rim rings, built once in the background; wheels fall back to plain parts until ready.
@@ -2060,6 +2061,9 @@ local function spawnFor(player: Player, id: any, controlRemote: RemoteEvent): (b
 	if not Progression.canUse(player, spec.id) then
 		return false, "You do not own this bike yet. Buy it in the garage menu (M)."
 	end
+	if Market.isListed(player, spec.id) then
+		return false, "That bike is for sale. Take it off the market first, or sell it."
+	end
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -2127,6 +2131,14 @@ function DeltaRuntime.start()
 	remotes.Parent = ReplicatedStorage
 	local controlRemote = getRemote(remotes, "DeltaControl")
 	local garageRemote = getRemote(remotes, "Garage")
+	Market.start(remotes, {
+		removeSpawned = function(player: Player, vehicleId: string)
+			local vehicle = owned[player]
+			if vehicle and vehicle:GetAttribute("VehicleId") == vehicleId then
+				removeVehicle(player)
+			end
+		end,
+	})
 
 	local garageCalls: { [Player]: { number } } = {}
 	garageRemote.OnServerEvent:Connect(function(player, action, id, upgradeId, tier)
