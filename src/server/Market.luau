@@ -12,23 +12,34 @@ local Workspace = game:GetService("Workspace")
 
 local VehicleRoster = require(ReplicatedStorage.Shared.VehicleDefinitions.VehicleRoster)
 local Upgrades = require(ReplicatedStorage.Shared.Progression.Upgrades)
+local Unlocks = require(ReplicatedStorage.Shared.Progression.Unlocks)
 local Progression = require(script.Parent.Progression)
 
 local Market = {}
 
 type Listing = {
 	id: number,
-	seller: Player,
+	seller: Player?, -- nil for the local sellers, who are not players
+	sellerName: string,
 	vehicleId: string,
 	price: number,
 	parts: number, -- fitted upgrade levels
 	condition: number,
+	tuning: { [string]: number }?, -- only kept for local sellers' bikes
 }
 
 local MIN_PRICE, MAX_PRICE = 10, 999999
 local MAX_LISTINGS_PER_PLAYER = 12
 local RANGE = 45
-
+-- The Turgus always has local sellers with a bike each. When one sells, another turns up a little later.
+-- There is no fixed list: names and bikes are made up as they arrive, and the number is just this setting.
+local LOCAL_SELLERS = 10
+local RESTOCK_SECONDS = { 45, 150 }
+local LOCAL_NAMES = {
+	"Jonas", "Petras", "Antanas", "Vytautas", "Algis", "Rimas", "Stasys", "Kazys", "Romas", "Juozas", "Henrikas", "Bronius",
+	"Albinas", "Zigmas", "Vladas", "Edmundas", "Gintaras", "Aloyzas", "Mindaugas", "Leonas", "Arvydas", "Vincas",
+}
+local random = Random.new()
 local listings: { [number]: Listing } = {}
 local nextId = 1
 local lastCall: { [Player]: number } = {}
@@ -46,7 +57,7 @@ local function publish()
 	local rows = {}
 	for _, listing in pairs(listings) do
 		table.insert(rows, {
-			id = listing.id, seller = listing.seller.UserId, sellerName = listing.seller.DisplayName, vehicleId = listing.vehicleId,
+			id = listing.id, seller = if listing.seller then listing.seller.UserId else 0, sellerName = listing.sellerName, vehicleId = listing.vehicleId,
 			price = listing.price, parts = listing.parts, condition = listing.condition,
 		})
 	end
@@ -69,6 +80,44 @@ function Market.isListed(player: Player, vehicleId: string): boolean
 	return listingOf(player, vehicleId) ~= nil
 end
 
+local function addLocalSeller()
+	local spec = VehicleRoster[random:NextInteger(1, #VehicleRoster)]
+	local condition = random:NextInteger(45, 98)
+	local tuning: { [string]: number } = {}
+	local levels = 0
+	for _, upgrade in ipairs(Upgrades.list) do
+		-- Most used bikes are close to stock; a few have been worked on
+		if random:NextNumber() < 0.3 then
+			tuning[upgrade.id] = random:NextInteger(1, 2)
+			levels += tuning[upgrade.id]
+		end
+	end
+	local offer = Unlocks.dealerOffer(spec, condition, Upgrades.partsValue(tuning, spec.category))
+	-- Local sellers ask more than the dealer pays, but less than a new bike costs
+	local price = math.floor(offer * random:NextNumber(1.3, 1.9) / 5 + 0.5) * 5
+	price = math.clamp(price, offer + 5, math.max(offer + 5, Unlocks.price(spec) - 5))
+	listings[nextId] = {
+		id = nextId, seller = nil, sellerName = LOCAL_NAMES[random:NextInteger(1, #LOCAL_NAMES)], vehicleId = spec.id,
+		price = price, parts = levels, condition = condition, tuning = tuning,
+	}
+	nextId += 1
+end
+
+local function restockLater()
+	task.delay(random:NextNumber(RESTOCK_SECONDS[1], RESTOCK_SECONDS[2]), function()
+		local count = 0
+		for _, listing in pairs(listings) do
+			if not listing.seller then
+				count += 1
+			end
+		end
+		if count < LOCAL_SELLERS then
+			addLocalSeller()
+			publish()
+		end
+	end)
+end
+
 local function nearMarket(player: Player): boolean
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -89,6 +138,9 @@ function Market.start(remotes: Instance, deps: { removeSpawned: (Player, string)
 	local remote = (remotes:FindFirstChild("Market") or Instance.new("RemoteEvent")) :: RemoteEvent
 	remote.Name = "Market"
 	remote.Parent = remotes
+	for _ = 1, LOCAL_SELLERS do
+		addLocalSeller()
+	end
 	publish()
 
 	local function say(player: Player, ok: boolean, message: string)
@@ -136,7 +188,7 @@ function Market.start(remotes: Instance, deps: { removeSpawned: (Player, string)
 				end
 				deps.removeSpawned(player, spec.id)
 				listings[nextId] = {
-					id = nextId, seller = player, vehicleId = spec.id, price = price,
+					id = nextId, seller = player, sellerName = player.DisplayName, vehicleId = spec.id, price = price,
 					parts = 0, condition = Progression.condition(player, spec.id),
 				}
 				local tuning = Progression.tuning(player, spec.id)
@@ -185,7 +237,8 @@ function Market.start(remotes: Instance, deps: { removeSpawned: (Player, string)
 				say(player, false, "You cannot afford it.")
 			else
 				local seller = listing.seller
-				local taken = if seller.Parent == Players then Progression.removeBike(seller, listing.vehicleId) else nil
+				local taken = if not seller then { tuning = listing.tuning or {}, condition = listing.condition }
+					elseif seller.Parent == Players then Progression.removeBike(seller, listing.vehicleId) else nil
 				if not taken then
 					Progression.pay(player, listing.price) -- refund: the sale fell through
 					listings[listing.id] = nil
@@ -193,13 +246,19 @@ function Market.start(remotes: Instance, deps: { removeSpawned: (Player, string)
 					say(player, false, "The seller no longer has it.")
 					return
 				end
-				deps.removeSpawned(seller, listing.vehicleId)
+				if seller then
+					deps.removeSpawned(seller, listing.vehicleId)
+				end
 				listings[listing.id] = nil
 				Progression.addBike(player, listing.vehicleId, taken)
-				Progression.pay(seller, listing.price)
+				if seller then
+					Progression.pay(seller, listing.price)
+					say(seller, true, `Your {bikeSpec.name} sold for {listing.price} rubles.`)
+				else
+					restockLater()
+				end
 				publish()
 				say(player, true, `The {bikeSpec.name} is yours! Pick it from the garage.`)
-				say(seller, true, `Your {bikeSpec.name} sold for {listing.price} rubles.`)
 			end
 		end
 	end)
