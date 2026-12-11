@@ -55,6 +55,7 @@ function DayCycle.start()
 	local raining = false
 	local nextChange = os.clock() + random:NextNumber(240, 600)
 	local wet = 0
+	local lastSentWet = -1
 	Workspace:SetAttribute("Raining", false)
 	RunService.Heartbeat:Connect(function(dt)
 		clock = (clock + dt * 24 / (DAY_MINUTES * 60)) % 24
@@ -69,7 +70,8 @@ function DayCycle.start()
 			elapsed = 0
 			apply(clock, base, wet)
 			-- Only tell clients when it actually moved: it is replicated to everyone
-			if math.abs((Workspace:GetAttribute("Wetness") :: number? or -1) - wet) > 0.01 or (wet == 0 and Workspace:GetAttribute("Wetness") ~= 0) then
+			if math.abs(wet - lastSentWet) > 0.01 or (wet == 0 and lastSentWet ~= 0) then
+				lastSentWet = wet
 				Workspace:SetAttribute("Wetness", wet)
 			end
 		end
