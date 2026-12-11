@@ -1,7 +1,7 @@
 --!strict
--- The Turgus menu. BUY: pick a seller on the left (players and local sellers), see their bikes on the right.
+-- The bike market menu. BUY: pick a seller on the left (players and local sellers), see their bikes on the right.
 -- SELL: sell a bike to the dealer or list it for other players at your own price.
--- Opens from the Turgus booth (BUY) or the sell spot (SELL). The server checks everything; this only asks.
+-- Opens from the market booth (BUY) or the sell spot (SELL). The server checks everything; this only asks.
 
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
@@ -37,7 +37,7 @@ end
 function MarketMenu.start()
 	local player = Players.LocalPlayer
 	local remote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Market") :: RemoteEvent
-	local gui = Theme.screen("Turgus", 6)
+	local gui = Theme.screen("BikeMarket", 6)
 	local window = Theme.panelFrame({
 		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromOffset(900, 580), Visible = false, Active = true,
@@ -45,11 +45,11 @@ function MarketMenu.start()
 	Theme.fitScale(window, 940, 620)
 
 	Theme.text({
-		Position = UDim2.fromOffset(18, 10), Size = UDim2.fromOffset(160, 30), Text = "TURGUS",
+		Position = UDim2.fromOffset(18, 10), Size = UDim2.fromOffset(220, 30), Text = "BIKE MARKET",
 		Font = Enum.Font.GothamBlack, TextSize = 24, TextXAlignment = Enum.TextXAlignment.Left,
 	}, window)
 	local wallet = Theme.text({
-		Position = UDim2.fromOffset(190, 12), Size = UDim2.fromOffset(260, 28), TextColor3 = Theme.amber,
+		Position = UDim2.fromOffset(240, 12), Size = UDim2.fromOffset(220, 28), TextColor3 = Theme.amber,
 		Font = Enum.Font.GothamBold, TextSize = 15, TextXAlignment = Enum.TextXAlignment.Left,
 	}, window)
 	local buyTab = Theme.button({ Position = UDim2.fromOffset(470, 10), Size = UDim2.fromOffset(110, 32), Text = "BUY" }, window)
@@ -75,6 +75,27 @@ function MarketMenu.start()
 		TextColor3 = Theme.muted, TextXAlignment = Enum.TextXAlignment.Left,
 	}, window)
 
+	-- Filters for the BUY tab
+	local CONDITIONS = { 0, 50, 70, 90 }
+	local modelFilter: string = "ANY"
+	local conditionIndex = 1
+	local maxPrice: number? = nil
+	local cheapestFirst = true
+	local filterBar = Instance.new("Frame")
+	filterBar.BackgroundTransparency = 1
+	filterBar.Position = UDim2.fromOffset(256, 70)
+	filterBar.Size = UDim2.fromOffset(630, 34)
+	filterBar.Parent = window
+	local modelButton = Theme.button({ Position = UDim2.fromOffset(0, 0), Size = UDim2.fromOffset(200, 32), TextSize = 12 }, filterBar)
+	local conditionButton = Theme.button({ Position = UDim2.fromOffset(208, 0), Size = UDim2.fromOffset(150, 32), TextSize = 12 }, filterBar)
+	local priceBox = Theme.make("TextBox", {
+		Position = UDim2.fromOffset(366, 0), Size = UDim2.fromOffset(130, 32), BackgroundColor3 = Theme.raised,
+		TextColor3 = Theme.cream, PlaceholderText = "max price", PlaceholderColor3 = Theme.muted,
+		Font = Enum.Font.GothamBold, TextSize = 12, ClearTextOnFocus = false, Text = "",
+	}, filterBar)
+	Theme.round(priceBox, 6)
+	local sortButton = Theme.button({ Position = UDim2.fromOffset(504, 0), Size = UDim2.fromOffset(126, 32), TextSize = 12 }, filterBar)
+
 	local tab = "buy"
 	local selectedSeller: string = "ALL"
 	local priceText: { [string]: string } = {}
@@ -82,7 +103,10 @@ function MarketMenu.start()
 	local function listings(): { any }
 		local list = decode(Workspace:GetAttribute("MarketListings"))
 		table.sort(list, function(a, b)
-			return a.price < b.price
+			if cheapestFirst then
+				return a.price < b.price
+			end
+			return a.price > b.price
 		end)
 		return list
 	end
@@ -105,12 +129,17 @@ function MarketMenu.start()
 		return frame
 	end
 
-	local function rebuild()
+	local rebuild: () -> ()
+	rebuild = function()
 		wallet.Text = `{tostring(player:GetAttribute("Rubles") or 0)} rubles`
 		sellersLabel.Visible = tab == "buy"
 		sellers.Visible = tab == "buy"
-		rows.Position = if tab == "buy" then UDim2.fromOffset(256, 74) else UDim2.fromOffset(14, 74)
-		rows.Size = if tab == "buy" then UDim2.fromOffset(630, 466) else UDim2.fromOffset(872, 466)
+		filterBar.Visible = tab == "buy"
+		rows.Position = if tab == "buy" then UDim2.fromOffset(256, 112) else UDim2.fromOffset(14, 74)
+		rows.Size = if tab == "buy" then UDim2.fromOffset(630, 428) else UDim2.fromOffset(872, 466)
+		modelButton.Text = `MODEL: {modelFilter}`
+		conditionButton.Text = if CONDITIONS[conditionIndex] == 0 then "CONDITION: ANY" else `CONDITION: {CONDITIONS[conditionIndex]}%+`
+		sortButton.Text = if cheapestFirst then "CHEAPEST FIRST" else "PRICIEST FIRST"
 		clear(sellers)
 		clear(rows)
 		local all = listings()
@@ -156,7 +185,12 @@ function MarketMenu.start()
 
 			local shown = 0
 			for _, item in ipairs(all) do
-				if selectedSeller == "ALL" or item.sellerName == selectedSeller then
+				local itemSpec = specOf(item.vehicleId)
+				local itemName = if itemSpec then itemSpec.name else item.vehicleId
+				if (selectedSeller == "ALL" or item.sellerName == selectedSeller)
+					and (modelFilter == "ANY" or itemName == modelFilter)
+					and item.condition >= CONDITIONS[conditionIndex]
+					and (not maxPrice or item.price <= maxPrice) then
 					shown += 1
 					local spec = specOf(item.vehicleId)
 					local mine = item.seller == player.UserId
@@ -186,7 +220,7 @@ function MarketMenu.start()
 				end
 			end
 			if shown == 0 then
-				Theme.text({ Size = UDim2.new(1, 0, 0, 40), Text = "Nobody has a bike for sale right now.", TextColor3 = Theme.muted }, rows)
+				Theme.text({ Size = UDim2.new(1, 0, 0, 40), Text = "No bikes match. Change the filters or pick another seller.", TextColor3 = Theme.muted }, rows)
 			end
 		else
 			-- Sell tab: your own bikes.
@@ -267,6 +301,36 @@ function MarketMenu.start()
 		rebuild()
 	end
 
+	modelButton.Activated:Connect(function()
+		-- Cycle through the models that are actually for sale
+		local names: { string } = {}
+		local seen: { [string]: boolean } = {}
+		for _, item in ipairs(listings()) do
+			local spec = specOf(item.vehicleId)
+			local name = if spec then spec.name else item.vehicleId
+			if not seen[name] then
+				seen[name] = true
+				table.insert(names, name)
+			end
+		end
+		table.sort(names)
+		table.insert(names, 1, "ANY")
+		local index = table.find(names, modelFilter) or 0
+		modelFilter = names[index % #names + 1]
+		rebuild()
+	end)
+	conditionButton.Activated:Connect(function()
+		conditionIndex = conditionIndex % #CONDITIONS + 1
+		rebuild()
+	end)
+	sortButton.Activated:Connect(function()
+		cheapestFirst = not cheapestFirst
+		rebuild()
+	end)
+	priceBox.FocusLost:Connect(function()
+		maxPrice = tonumber((priceBox.Text:gsub("[^%d]", "")))
+		rebuild()
+	end)
 	buyTab.Activated:Connect(function()
 		open("buy")
 	end)
@@ -301,7 +365,7 @@ function MarketMenu.start()
 			open("sell")
 		end
 	end)
-	-- Walking away from the Turgus closes it, so a stale menu never sits on screen.
+	-- Walking away from the market closes it, so a stale menu never sits on screen.
 	task.spawn(function()
 		while true do
 			task.wait(1)

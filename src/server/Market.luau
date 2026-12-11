@@ -1,5 +1,5 @@
 --!strict
--- The Turgus (bike market). Two ways to sell a bike, both only at the market lot or the sell spot:
+-- The bike market. Two ways to sell a bike, both only at the market lot or the sell spot:
 --   * to the dealer, who pays a fixed offer straight away;
 --   * listed for other players, who can buy it for the price the seller sets.
 -- A listed bike stays in the seller's garage (and cannot be ridden) until it sells or the listing is cancelled.
@@ -31,7 +31,7 @@ type Listing = {
 local MIN_PRICE, MAX_PRICE = 10, 999999
 local MAX_LISTINGS_PER_PLAYER = 12
 local RANGE = 45
--- The Turgus always has local sellers with a bike each. When one sells, another turns up a little later.
+-- The market always has local sellers with a bike each. When one sells, another turns up a little later.
 -- There is no fixed list: names and bikes are made up as they arrive, and the number is just this setting.
 local LOCAL_SELLERS = 10
 local RESTOCK_SECONDS = { 45, 150 }
@@ -158,7 +158,7 @@ function Market.start(remotes: Instance, deps: { removeSpawned: (Player, string)
 		end
 		lastCall[player] = now
 		if not nearMarket(player) then
-			say(player, false, "Go to the Turgus or the sell spot first.")
+			say(player, false, "Go to the bike market or the sell spot first.")
 			return
 		end
 		local spec = if action == "buy" then nil else findSpec(a)

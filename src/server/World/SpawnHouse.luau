@@ -558,10 +558,10 @@ local function promptAnchor(model: Model, name: string, cf: CFrame, action: stri
 	return prompt
 end
 
--- The Turgus (market): a fenced lot with a booth. Players list their own bikes for sale here and buy the ones others list.
+-- The bike market: a fenced lot with a booth. Players list their own bikes for sale here and buy the ones others list.
 function SpawnHouse.buildMarket(parent: Instance, center: Vector3, toRoad: Vector3): boolean
 	local W, D = 36, 26
-	local site = prepareSite(parent, "Turgus", center, toRoad, W, D)
+	local site = prepareSite(parent, "Bike market", center, toRoad, W, D)
 	if not site then
 		return false
 	end
@@ -588,7 +588,7 @@ function SpawnHouse.buildMarket(parent: Instance, center: Vector3, toRoad: Vecto
 		part(model, "SignPost", Vector3.new(0.6, 12, 0.6), at(side * (W / 2 - 1), 6, -D / 2 + 0.5), rgb(70, 56, 42), Enum.Material.Wood)
 	end
 	local board = part(model, "SignBoard", Vector3.new(W - 4, 3, 0.5), at(0, 11, -D / 2 + 0.5), rgb(32, 44, 34), Enum.Material.Wood, false)
-	signText(board, "TURGUS  -  BUY AND SELL BIKES", Enum.NormalId.Front, rgb(236, 226, 196))
+	signText(board, "BIKE MARKET  -  BUY AND SELL", Enum.NormalId.Front, rgb(236, 226, 196))
 	local lamp = part(model, "Lamp", Vector3.new(1, 1, 1), at(0, 6.5, D / 2 - 4), rgb(255, 224, 160), Enum.Material.Neon, false)
 	local light = Instance.new("PointLight")
 	light.Range = 28
@@ -597,7 +597,7 @@ function SpawnHouse.buildMarket(parent: Instance, center: Vector3, toRoad: Vecto
 	light.Shadows = false
 	light.Parent = lamp
 
-	local prompt = promptAnchor(model, "MarketPrompt", at(0, 5, D / 2 - 7), "Open the turgus", "Turgus")
+	local prompt = promptAnchor(model, "MarketPrompt", at(0, 5, D / 2 - 7), "Open the bike market", "Bike market")
 	prompt:SetAttribute("Tab", "buy")
 	Workspace:SetAttribute("MarketPosition", Vector3.new(center.X, floorY, center.Z))
 	return true

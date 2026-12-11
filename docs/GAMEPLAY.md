@@ -32,9 +32,9 @@ All audio lives in `src/shared/Audio/SoundBank.luau` (free Roblox library sounds
 ## Day and night
 A full day lasts 24 minutes of real time, starting at the overcast morning. Light, fog and ambient colour follow the sun with a warm dusk and dawn and a dark blue night. Headlights come on with the engine.
 
-## The Turgus (bike market)
+## The bike market
 - New players start with 300 rubles and no bike. Buy one in the garage menu (M).
-- The Turgus lot is down the road from spawn; walk up to the booth and press the prompt. The BUY tab has a seller list on the left (players and local sellers) and their bikes on the right.
-- Ten local sellers are always there. When one sells a bike, another turns up after a minute or two.
+- The market lot is down the road from spawn; walk up to the booth and press the prompt. The BUY tab has a seller list on the left (players and local sellers) and their bikes on the right.
+- The BUY tab can be filtered by model, minimum condition and maximum price, and sorted by price. Ten local sellers are always there. When one sells a bike, another turns up after a minute or two.
 - The sell spot is further along the road. The SELL tab lets you sell a bike to the dealer for a fixed offer, or list it for other players at your own price (up to 12 listings).
 - A listed bike cannot be ridden until it sells or you take it off the market. Listings vanish when you leave the server.
