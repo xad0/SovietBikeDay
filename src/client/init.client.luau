@@ -61,10 +61,19 @@ end
 local Controllers = script:WaitForChild("Controllers")
 local Hud = require(Controllers:WaitForChild("Hud"))
 local hud = Hud.create()
+-- Optional controllers start one by one, so an error in one (say, sounds) cannot stop the others from loading.
+local function startSafely(name: string)
+	local ok, failure = pcall(function()
+		require(Controllers:WaitForChild(name)).start()
+	end)
+	if not ok then
+		warn(`[Client] {name} failed to start: {failure}`)
+	end
+end
 local shop = require(Controllers:WaitForChild("ShopMenu")).start()
 require(Controllers:WaitForChild("GarageMenu")).start(shop.open)
 require(Controllers:WaitForChild("WorkbenchMenu")).start(shop.open)
-require(Controllers:WaitForChild("Wallet")).start()
+startSafely("Wallet")
 -- The market menu waits for the server's remote; run it on its own so a slow or failed market can never hold up the rest of the client.
 task.spawn(function()
 	local ok, failure = pcall(function()
@@ -74,11 +83,11 @@ task.spawn(function()
 		warn("[Client] Market menu failed: " .. tostring(failure))
 	end
 end)
-require(Controllers:WaitForChild("AdminMenu")).start()
-require(Controllers:WaitForChild("MiniMap")).start()
-require(Controllers:WaitForChild("Sounds")).start()
-require(Controllers:WaitForChild("SettingsMenu")).start()
-require(Controllers:WaitForChild("WeatherFX")).start()
+startSafely("AdminMenu")
+startSafely("MiniMap")
+startSafely("Sounds")
+startSafely("SettingsMenu")
+startSafely("WeatherFX")
 
 local function handleAction(actionName: string, inputState: Enum.UserInputState): Enum.ContextActionResult
 	if not currentSeat or inputState ~= Enum.UserInputState.Begin then
