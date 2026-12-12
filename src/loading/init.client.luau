@@ -15,7 +15,7 @@ local MIN_SECONDS = 3
 local MAX_SECONDS = 90 -- never trap anyone behind this screen
 
 local TIPS = {
-	"Starting a bike: ignition (I), fuel tap (T), choke when cold (C), then the starter (F) or kick it (K).",
+	"Starting a bike: ignition (I), fuel tap (T), choke when cold (C), then kick it over with F.",
 	"Pull the clutch (Shift) before you stop. Stalling in gear wears the engine.",
 	"Braking in gear with the clutch out wears the engine too. Clutch in first.",
 	"A cold engine needs the choke. Push it back in once it warms up, or it runs rich and loses power.",
@@ -28,7 +28,7 @@ local TIPS = {
 	"Open the map with N. Roads lead to villages, forests and the odd hay stack.",
 	"The sun goes down. Your headlight comes on by itself at night.",
 	"Worn out? Repair a bike in the garage before the engine gives up.",
-	"Open settings with P for volume, field of view and speed units.",
+	"Open settings with the SETTINGS button for volume, field of view and speed units.",
 }
 
 local player = Players.LocalPlayer

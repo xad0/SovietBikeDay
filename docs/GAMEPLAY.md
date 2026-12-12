@@ -4,7 +4,7 @@
 1. `I` ignition on. Nothing works without it.
 2. `T` open the fuel tap. A shut tap means the engine cranks but never fires; shutting it while running starves the engine after about 8 seconds.
 3. `C` pull the choke when the engine is cold (below about 45 C). Out on a warm engine it floods; left out while riding it runs rich and loses power.
-4. Neutral, or clutch in (`Shift`) for geared bikes, then `F` for the starter, or `K` to kick the kickstarter (slower, longer when cold). Mopeds have a centrifugal clutch and need no lever.
+4. Neutral, or clutch in (`Shift`) for geared bikes, then `F` to kick the kickstarter (it takes longer when the engine is cold). Mopeds have a centrifugal clutch and need no lever.
 
 Ignition and choke reset when you get off; the fuel tap stays as you left it.
 
