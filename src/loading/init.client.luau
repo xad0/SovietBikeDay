@@ -133,9 +133,9 @@ for index = 0, 13 do
 end
 local pines = layer(550)
 for index = 0, 36 do
-	local x = index * 110 + (index % 3) * 14
+	local x = index * 110 + ({ 0, 14, 6, 22, 10 })[index % 5 + 1]
 	local scale = ({ 1, 1.3, 0.8, 1.15, 0.95 })[index % 5 + 1]
-	local green = Color3.fromRGB(26 + (index % 3) * 3, 40 + (index % 4) * 3, 32)
+	local green = Color3.fromRGB(26 + (index % 5) * 2, 40 + (index % 5) * 2, 32)
 	box(pines, UDim2.fromOffset(7 * scale, 16 * scale), UDim2.new(0, x + 16 * scale, 1, 0), Color3.fromRGB(40, 30, 24), nil, Vector2.new(0, 1))
 	for tier = 0, 2 do
 		local width = (46 - tier * 13) * scale
