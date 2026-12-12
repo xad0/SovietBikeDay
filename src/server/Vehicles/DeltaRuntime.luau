@@ -11,6 +11,7 @@ local Workspace = game:GetService("Workspace")
 
 local Drivetrain = require(ReplicatedStorage.Shared.Simulation.Drivetrain)
 local Suspension = require(ReplicatedStorage.Shared.Simulation.Suspension)
+local Upgrades = require(ReplicatedStorage.Shared.Progression.Upgrades)
 local VehicleRoster = require(ReplicatedStorage.Shared.VehicleDefinitions.VehicleRoster)
 
 local VehicleDetails = require(script.Parent.VehicleDetails)
@@ -1087,9 +1088,9 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 	local function buildSetup(): Suspension.Setup
 		local level = tuning.suspension or 0
 		local built = table.clone(factorySetup)
-		built.damping += 0.07 * level
-		built.bumpTravel *= 1 + 0.1 * level
-		built.droopTravel *= 1 + 0.1 * level
+		built.damping += Upgrades.effect.suspensionDamping * level
+		built.bumpTravel *= 1 + Upgrades.effect.suspensionTravel * level
+		built.droopTravel *= 1 + Upgrades.effect.suspensionTravel * level
 		return built
 	end
 	local setup = buildSetup()
@@ -1781,32 +1782,39 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		steerPosition += (wantedSteer - steerPosition) * (1 - math.exp(-steerRate * deltaTime))
 		local rolling = math.clamp(speed / 8, -1, 1)
 		local tyreGrip = 0.55 + 0.45 * tyre / 100
-		local grip = tyreGrip * (1 + 0.06 * (tuning.tyres or 0)) * (1 - 0.22 * (((Workspace:GetAttribute("Wetness") :: number?) or 0)))
+		local grip = tyreGrip * (1 + Upgrades.effect.tyresCorner * (tuning.tyres or 0)) * (1 - 0.22 * (((Workspace:GetAttribute("Wetness") :: number?) or 0)))
 		local yawRate = maxYawRate * grip * (1 - 0.3 * math.clamp(math.abs(speed) / 50, 0, 1) / grip)
 		-- Tyres only give so much sideways force: a = speed x turn rate cannot exceed grip x g.
 		-- Past that the bike runs wide instead of turning tighter, and it leans to match.
-		local turnRate = steerPosition * rolling * yawRate
 		local metersPerSecond = math.abs(speed) * metersPerStud
-		-- The handlebar lock sets the tightest circle: about 4.5 m radius.
-		if math.abs(turnRate) * 4.5 > metersPerSecond then
-			turnRate = math.sign(turnRate) * metersPerSecond / 4.5
-		end
 		local lateralLimit = grip * 9.81 * 1.05
-		if metersPerSecond * math.abs(turnRate) > lateralLimit then
-			turnRate = math.sign(turnRate) * lateralLimit / metersPerSecond
+		-- The turn a given handlebar position produces, limited by the tightest circle (about 4.5 m radius) and by grip.
+		local function limitTurn(rate: number): number
+			if math.abs(rate) * 4.5 > metersPerSecond then
+				rate = math.sign(rate) * metersPerSecond / 4.5
+			end
+			if metersPerSecond * math.abs(rate) > lateralLimit then
+				rate = math.sign(rate) * lateralLimit / metersPerSecond
+			end
+			return rate
 		end
+		local turnRate = limitTurn(steerPosition * rolling * yawRate)
+		-- What the rider is asking for right now, before the bars and the yaw have caught up. The lean follows this
+		-- so the bike heels over with the key press instead of a moment after the bike has already turned.
+		local askedTurn = limitTurn(wantedSteer * rolling * yawRate)
 		-- Ease the turn rate towards the target so the bike never snaps into a corner.
 		yawRateNow += (turnRate - yawRateNow) * math.min(deltaTime * yawSmoothing, 1)
 		turnRate = yawRateNow
 		-- The bike faces +Z, so a right turn is a negative rotation about +Y.
 		targetYaw -= turnRate * deltaTime
 		-- Lean angle that balances the cornering force: tan(lean) = lateral acceleration / g.
-		local targetRoll = if spec.sidecar then 0 elseif standDown then math.rad(-12) else math.clamp(math.atan(speed * metersPerStud * turnRate / 9.81), -math.rad(48), math.rad(48))
+		local leanTurn = askedTurn * 0.75 + turnRate * 0.25
+		local targetRoll = if spec.sidecar then 0 elseif standDown then math.rad(-12) else math.clamp(math.atan(speed * metersPerStud * leanTurn / 9.81), -math.rad(48), math.rad(48))
 		-- A critically damped spring: the lean eases in and out as one smooth curve, with no overshoot,
 		-- instead of switching on and off with the keys.
-		-- The lean follows the smoothed turn rate and then the spring below, so the bike heels over
-		-- progressively (about half a second) instead of snapping to full lean the moment a key goes down.
-		local leanFrequency = 6.5
+		-- The lean follows mostly what the rider is asking for, through the spring below, so the bike heels over
+		-- with the steering (about a quarter of a second) instead of trailing behind the turn.
+		local leanFrequency = 10
 		-- Exact step of a critically damped spring, stable at any frame time (a slow server frame cannot make it explode).
 		local decay = math.exp(-leanFrequency * deltaTime)
 		local offset = roll - targetRoll

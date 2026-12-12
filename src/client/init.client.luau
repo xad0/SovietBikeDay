@@ -208,8 +208,8 @@ RunService.RenderStepped:Connect(function(deltaTime)
 		end
 	end
 	-- The bars move towards the target instead of jumping to it: a short tap is a small correction,
-	-- holding the key is full lock in about a fifth of a second, and it is slower to turn in at speed.
-	local ramp = if target == 0 or target * steer < 0 then 10 else 6 - 2.5 * math.clamp(seatSpeed / 70, 0, 1)
+	-- holding the key is full lock in about a tenth of a second, and it is slower to turn in at speed.
+	local ramp = if target == 0 or target * steer < 0 then 10 else 9 - 3 * math.clamp(seatSpeed / 70, 0, 1)
 	local stepSize = ramp * deltaTime
 	steer = if steer < target then math.min(steer + stepSize, target) else math.max(steer - stepSize, target)
 	steer = math.floor(steer * 20 + 0.5) / 20 -- 20 steps each way keeps the network traffic small

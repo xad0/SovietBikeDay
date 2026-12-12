@@ -77,11 +77,11 @@ function Drivetrain.new(machine: Machine, tuning: Tuning?)
 
 	-- More power burns more fuel and makes more heat; fins carry it away.
 	local heatScale = Upgrades.powerMultiplier(tuning)
-	local finFactor = 1 + 0.18 * level("cooling")
+	local finFactor = 1 + Upgrades.effect.cooling * level("cooling")
 	local twoStroke = machine.strokes == 2
 	local basePowerRPM = if twoStroke then 5200 else 5000
-	local powerRPM = basePowerRPM + 150 * level("exhaust")
-	local redline = (if twoStroke then 6200 else 6100) + 180 * level("exhaust")
+	local powerRPM = basePowerRPM + Upgrades.effect.exhaustRpm * level("exhaust")
+	local redline = (if twoStroke then 6200 else 6100) + (Upgrades.effect.exhaustRpm * 1.2) * level("exhaust")
 	local idle = 1100
 
 	local basePower = machine.powerHp * 735.5
@@ -125,14 +125,14 @@ function Drivetrain.new(machine: Machine, tuning: Tuning?)
 	for gear, kmh in ipairs(machine.topSpeeds) do
 		local wheelRPM = kmh / 3.6 / radius * Units.RAD_PER_SECOND_TO_RPM
 		local engineRPM = if gear == count then basePowerRPM else 5700
-		ratios[gear] = engineRPM / wheelRPM / (1 + 0.05 * level("gearing"))
+		ratios[gear] = engineRPM / wheelRPM / (1 + Upgrades.effect.gearing * level("gearing"))
 	end
 
 	-- Drag is chosen so the factory machine tops out at its listed speed.
 	local top = machine.topSpeeds[count] / 3.6
 	local dragArea = math.max(0.3, (basePower * EFFICIENCY / top - ROLLING * mass * GRAVITY) / (AIR * top * top))
-	local grip = 0.92 + 0.08 * level("tyres")
-	local brakeDeceleration = math.min(5.8 * (1 + 0.17 * level("brakes")), grip * GRAVITY)
+	local grip = 0.92 + Upgrades.effect.tyresBrake * level("tyres")
+	local brakeDeceleration = math.min(5.8 * (1 + Upgrades.effect.brakes * level("brakes")), grip * GRAVITY)
 
 	local state: EngineModel.State = { rpm = 0, running = false }
 	local ignition = false

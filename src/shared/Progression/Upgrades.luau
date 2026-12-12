@@ -20,28 +20,44 @@ Upgrades.startingRubles = 300 -- enough for any moped, since every player has to
 -- About half a ruble a second of normal riding: the first rank-up takes a quarter of an hour, not a minute or two.
 Upgrades.studsPerRuble = 70
 
+-- How much each upgrade does per level. The engine model, the bike physics and the shop text all read these,
+-- so what the shop promises is exactly what you get.
+Upgrades.effect = {
+	engine = 0.15, -- power per cylinder size
+	exhaust = 0.07, -- power per level
+	exhaustRpm = 250, -- how much higher the engine pulls per level
+	carb = 0.06, -- power per level
+	cooling = 0.25, -- extra airflow per level
+	gearing = 0.07, -- taller final gearing per level
+	brakes = 0.25, -- stopping power per level
+	tyresBrake = 0.08, -- braking grip per level
+	tyresCorner = 0.10, -- cornering grip per level
+	suspensionTravel = 0.15,
+	suspensionDamping = 0.1,
+}
+
 Upgrades.list = {
-	{ id = "cooling", name = "Cooling fins", effect = "+18% cooling airflow", prices = { 60, 130, 260 },
+	{ id = "cooling", name = "Cooling fins", effect = "+25% cooling airflow per level", prices = { 60, 130, 260 },
 		stock = "Standard fins", parts = { "Finned head", "Deep-finned head", "Finned head and oil cooler" } },
-	{ id = "carb", name = "Carburettor", effect = "+3% power per level", prices = { 70, 150, 280 },
+	{ id = "carb", name = "Carburettor", effect = "+6% power per level", prices = { 70, 150, 280 },
 		stock = "Stock carburettor", parts = { "16 mm carburettor", "19 mm carburettor", "24 mm racing carburettor" } },
 	{
-		id = "engine", name = "Cylinder kit", effect = "+10% power per size, runs hotter", prices = { 150, 320, 600 },
+		id = "engine", name = "Cylinder kit", effect = "+15% power per size, runs hotter", prices = { 150, 320, 600 },
 		stock = "Stock cylinder", parts = { "70 cc cylinder", "90 cc cylinder", "110 cc cylinder" },
 		needs = { cooling = "A bigger bore needs cooling fins" },
 	},
 	{
-		id = "exhaust", name = "Exhaust", effect = "+4% power, more revs", prices = { 100, 220, 420 },
+		id = "exhaust", name = "Exhaust", effect = "+7% power, 250 rpm higher per level", prices = { 100, 220, 420 },
 		stock = "Stock silencer", parts = { "Sport silencer", "Expansion chamber", "Racing megaphone" },
 		needs = { carb = "A freer exhaust needs re-jetting" },
 	},
-	{ id = "gearing", name = "Rear sprocket", effect = "+5% top gearing", prices = { 80, 180, 340 },
+	{ id = "gearing", name = "Rear sprocket", effect = "+7% taller gearing per level", prices = { 80, 180, 340 },
 		stock = "Stock sprocket", parts = { "40 tooth sprocket", "44 tooth sprocket", "48 tooth sprocket" } },
-	{ id = "brakes", name = "Brakes", effect = "+17% stopping power", prices = { 90, 190, 360 },
+	{ id = "brakes", name = "Brakes", effect = "+25% stopping power per level", prices = { 90, 190, 360 },
 		stock = "Drum brake", parts = { "Front disc", "Large front disc", "Drilled disc and caliper" } },
-	{ id = "suspension", name = "Shock absorbers", effect = "More travel and damping", prices = { 90, 190, 360 },
+	{ id = "suspension", name = "Shock absorbers", effect = "+15% travel, +10% damping per level", prices = { 90, 190, 360 },
 		stock = "Stock shocks", parts = { "Sprung shocks", "Long sprung shocks", "Gas shocks" } },
-	{ id = "tyres", name = "Tyres", effect = "More grip", prices = { 70, 150, 300 },
+	{ id = "tyres", name = "Tyres", effect = "+8% braking and +10% cornering grip per level", prices = { 70, 150, 300 },
 		stock = "Road tyres", parts = { "Block tread tyres", "Deep tread tyres", "Knobbly tyres" } },
 } :: { Upgrade }
 
@@ -113,7 +129,8 @@ function Upgrades.powerMultiplier(tuning: Tuning?): number
 	local function level(id: string): number
 		return if tuning then tuning[id] or 0 else 0
 	end
-	return (1 + 0.1 * level("engine")) * (1 + 0.04 * level("exhaust")) * (1 + 0.03 * level("carb"))
+	local e = Upgrades.effect
+	return (1 + e.engine * level("engine")) * (1 + e.exhaust * level("exhaust")) * (1 + e.carb * level("carb"))
 end
 
 local BRANDS: { [string]: { string } } = {
@@ -135,26 +152,26 @@ function Upgrades.tierInfo(upgrade: Upgrade, tier: number, vehicleId: string?): 
 	local id = upgrade.id
 	local pros: { string }, cons: { string } = {}, {}
 	if id == "cooling" then
-		pros = { `+{18 * tier}% cooling airflow`, "Engine stays cooler when riding hard" }
+		pros = { `+{math.floor(Upgrades.effect.cooling * 100 + 0.5) * tier}% cooling airflow`, "Engine stays cooler when riding hard" }
 	elseif id == "carb" then
-		pros = { `+{3 * tier}% power` }
+		pros = { `+{math.floor(Upgrades.effect.carb * 100 + 0.5) * tier}% power` }
 		cons = { "Burns hotter, so the engine heats faster" }
 	elseif id == "engine" then
-		pros = { `+{10 * tier}% power` }
+		pros = { `+{math.floor(Upgrades.effect.engine * 100 + 0.5) * tier}% power` }
 		cons = { "Runs much hotter", `Needs tier {tier} cooling fins first` }
 	elseif id == "exhaust" then
-		pros = { `+{4 * tier}% power`, `Pulls {150 * tier} rpm higher before the limit` }
+		pros = { `+{math.floor(Upgrades.effect.exhaust * 100 + 0.5) * tier}% power`, `Pulls {Upgrades.effect.exhaustRpm * tier} rpm higher before the limit` }
 		cons = { "Adds heat", `Needs tier {tier} carburettor first` }
 	elseif id == "gearing" then
-		pros = { `+{5 * tier}% top speed` }
+		pros = { `+{math.floor(Upgrades.effect.gearing * 100 + 0.5) * tier}% taller gearing: more top speed` }
 		cons = { "Slower pull away from a stop" }
 	elseif id == "brakes" then
-		pros = { `+{17 * tier}% stopping power` }
+		pros = { `+{math.floor(Upgrades.effect.brakes * 100 + 0.5) * tier}% stopping power` }
 	elseif id == "suspension" then
-		pros = { `+{10 * tier}% wheel travel`, "Settles faster after bumps" }
+		pros = { `+{math.floor(Upgrades.effect.suspensionTravel * 100 + 0.5) * tier}% wheel travel`, "Settles faster after bumps" }
 		cons = { "Firmer, stiffer damping" }
 	elseif id == "tyres" then
-		pros = { `+{8 * tier}% grip when braking`, `+{6 * tier}% tighter cornering` }
+		pros = { `+{math.floor(Upgrades.effect.tyresBrake * 100 + 0.5) * tier}% grip when braking`, `+{math.floor(Upgrades.effect.tyresCorner * 100 + 0.5) * tier}% tighter cornering` }
 	end
 	return { brand = BRANDS[id][tier], name = Upgrades.partName(upgrade, tier, vehicleId), pros = pros, cons = cons }
 end
