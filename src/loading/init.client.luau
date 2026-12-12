@@ -54,6 +54,7 @@ local function label(properties: { [string]: any }): TextLabel
 	text.TextColor3 = Color3.fromRGB(240, 228, 206)
 	text.Font = Enum.Font.GothamBlack
 	text.TextWrapped = true
+	text.ZIndex = 5
 	for key, value in pairs(properties) do
 		(text :: any)[key] = value
 	end
@@ -68,6 +69,7 @@ band.Position = UDim2.fromScale(0, 0.4)
 band.Size = UDim2.new(1, 0, 0, 150)
 band.BackgroundColor3 = Color3.fromRGB(168, 36, 28)
 band.BorderSizePixel = 0
+band.ZIndex = 2
 band.Parent = root
 
 label({
@@ -80,14 +82,76 @@ label({
 	TextColor3 = Color3.fromRGB(245, 210, 190),
 })
 
--- Road at the bottom with scrolling dashes
+-- Scenery: clouds, hills and pines slide past at different speeds while a little bike rides the road.
+local function box(parent: Instance, size: UDim2, position: UDim2, color: Color3, radius: number?, anchor: Vector2?): Frame
+	local frame = Instance.new("Frame")
+	frame.Size = size
+	frame.Position = position
+	frame.AnchorPoint = anchor or Vector2.zero
+	frame.BackgroundColor3 = color
+	frame.BorderSizePixel = 0
+	if radius then
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(radius, 0)
+		corner.Parent = frame
+	end
+	frame.Parent = parent
+	return frame
+end
+
+local ROAD = 90
+local scenery = Instance.new("Frame")
+scenery.Size = UDim2.fromScale(1, 1)
+scenery.BackgroundTransparency = 1
+scenery.ZIndex = 1
+scenery.Parent = root
+
+-- A layer is a long strip repeating every `period` pixels, so it can scroll forever by wrapping.
+local function layer(period: number): Frame
+	local strip = Instance.new("Frame")
+	strip.BackgroundTransparency = 1
+	strip.Size = UDim2.fromOffset(period * 2 + 3600, 600)
+	strip.AnchorPoint = Vector2.new(0, 1)
+	strip.Position = UDim2.new(0, 0, 1, -ROAD)
+	strip.Parent = scenery
+	return strip
+end
+
+local clouds = layer(1500)
+clouds.AnchorPoint = Vector2.zero
+clouds.Position = UDim2.fromOffset(0, 70)
+for index = 0, 9 do
+	local x = index * 500
+	local y = ({ 0, 40, 15 })[index % 3 + 1]
+	box(clouds, UDim2.fromOffset(150, 34), UDim2.fromOffset(x, y), Color3.fromRGB(62, 54, 50), 0.5)
+	box(clouds, UDim2.fromOffset(90, 30), UDim2.fromOffset(x + 30, y - 16), Color3.fromRGB(62, 54, 50), 0.5)
+end
+local hills = layer(1680)
+for index = 0, 13 do
+	local height = ({ 170, 120, 200, 140 })[index % 4 + 1]
+	box(hills, UDim2.fromOffset(560, height * 2), UDim2.new(0, index * 420, 1, height - 10), Color3.fromRGB(40, 36, 33), 0.5, Vector2.new(0, 1))
+end
+local pines = layer(550)
+for index = 0, 36 do
+	local x = index * 110 + (index % 3) * 14
+	local scale = ({ 1, 1.3, 0.8, 1.15, 0.95 })[index % 5 + 1]
+	local green = Color3.fromRGB(26 + (index % 3) * 3, 40 + (index % 4) * 3, 32)
+	box(pines, UDim2.fromOffset(7 * scale, 16 * scale), UDim2.new(0, x + 16 * scale, 1, 0), Color3.fromRGB(40, 30, 24), nil, Vector2.new(0, 1))
+	for tier = 0, 2 do
+		local width = (46 - tier * 13) * scale
+		box(pines, UDim2.fromOffset(width, 22 * scale), UDim2.new(0, x + 19 * scale - width / 2, 1, -(12 + tier * 17) * scale), green, 0.35, Vector2.new(0, 1))
+	end
+end
+
+-- The road
 local road = Instance.new("Frame")
 road.AnchorPoint = Vector2.new(0, 1)
 road.Position = UDim2.fromScale(0, 1)
-road.Size = UDim2.new(1, 0, 0, 90)
+road.Size = UDim2.new(1, 0, 0, ROAD)
 road.BackgroundColor3 = Color3.fromRGB(40, 38, 36)
 road.BorderSizePixel = 0
 road.ClipsDescendants = true
+road.ZIndex = 3
 road.Parent = root
 local DASH, GAP = 60, 50
 local dashes = Instance.new("Frame")
@@ -96,12 +160,55 @@ dashes.Size = UDim2.new(1, DASH + GAP, 0, 6)
 dashes.Position = UDim2.new(0, 0, 0.5, -3)
 dashes.Parent = road
 for index = 0, 40 do
-	local dash = Instance.new("Frame")
-	dash.Size = UDim2.fromOffset(DASH, 6)
-	dash.Position = UDim2.fromOffset(index * (DASH + GAP), 0)
-	dash.BackgroundColor3 = Color3.fromRGB(230, 200, 90)
-	dash.BorderSizePixel = 0
-	dash.Parent = dashes
+	box(dashes, UDim2.fromOffset(DASH, 6), UDim2.fromOffset(index * (DASH + GAP), 0), Color3.fromRGB(230, 200, 90))
+end
+
+-- The bike, drawn from frames. It stands on the road's top edge, so it sits in the scenery layer above the road line.
+local bike = Instance.new("Frame")
+bike.Size = UDim2.fromOffset(170, 100)
+bike.AnchorPoint = Vector2.new(0, 1)
+bike.Position = UDim2.new(0.16, 0, 1, -ROAD + 4)
+bike.BackgroundTransparency = 1
+bike.ZIndex = 1
+bike.Parent = scenery
+local paint, chrome = Color3.fromRGB(176, 44, 34), Color3.fromRGB(190, 192, 190)
+local function wheel(x: number): Frame
+	local rim = box(bike, UDim2.fromOffset(42, 42), UDim2.fromOffset(x, 58), Color3.fromRGB(20, 18, 18), 0.5)
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = 5
+	stroke.Color = Color3.fromRGB(70, 66, 62)
+	stroke.Parent = rim
+	box(rim, UDim2.fromOffset(3, 34), UDim2.fromScale(0.5, 0.5), chrome, nil, Vector2.new(0.5, 0.5))
+	box(rim, UDim2.fromOffset(34, 3), UDim2.fromScale(0.5, 0.5), chrome, nil, Vector2.new(0.5, 0.5))
+	box(rim, UDim2.fromOffset(8, 8), UDim2.fromScale(0.5, 0.5), chrome, 0.5, Vector2.new(0.5, 0.5))
+	return rim
+end
+local rearWheel, frontWheel = wheel(8), wheel(120)
+box(bike, UDim2.fromOffset(104, 7), UDim2.fromOffset(28, 66), paint, 0.3) -- lower frame
+box(bike, UDim2.fromOffset(40, 18), UDim2.fromOffset(52, 48), paint, 0.35) -- tank
+box(bike, UDim2.fromOffset(42, 8), UDim2.fromOffset(18, 46), Color3.fromRGB(40, 34, 30), 0.5) -- seat
+local fork = box(bike, UDim2.fromOffset(6, 52), UDim2.fromOffset(124, 40), chrome, nil, Vector2.new(0.5, 0.5))
+fork.Rotation = 22
+box(bike, UDim2.fromOffset(22, 5), UDim2.fromOffset(112, 34), chrome, 0.5) -- handlebar
+box(bike, UDim2.fromOffset(12, 12), UDim2.fromOffset(136, 48), Color3.fromRGB(255, 226, 150), 0.5) -- headlight
+box(bike, UDim2.fromOffset(60, 7), UDim2.fromOffset(-8, 76), Color3.fromRGB(110, 108, 104), 0.5) -- exhaust
+-- The rider, leaning forward
+local torso = box(bike, UDim2.fromOffset(20, 32), UDim2.fromOffset(46, 22), Color3.fromRGB(86, 98, 82), 0.2, Vector2.new(0.5, 0.5))
+torso.Rotation = 24
+box(bike, UDim2.fromOffset(17, 17), UDim2.fromOffset(60, 0), Color3.fromRGB(236, 190, 150), 0.5) -- head
+box(bike, UDim2.fromOffset(24, 9), UDim2.fromOffset(56, -2), Color3.fromRGB(96, 82, 70), 0.4) -- ushanka
+local arm = box(bike, UDim2.fromOffset(8, 28), UDim2.fromOffset(82, 28), Color3.fromRGB(86, 98, 82), 0.4, Vector2.new(0.5, 0.5))
+arm.Rotation = -62
+local leg = box(bike, UDim2.fromOffset(10, 30), UDim2.fromOffset(52, 54), Color3.fromRGB(52, 52, 58), 0.3, Vector2.new(0.5, 0.5))
+leg.Rotation = 18
+
+-- Exhaust puffs that drift back and fade
+local PUFFS, PUFF_LIFE = 7, 1.4
+local puffs: { Frame } = {}
+for index = 1, PUFFS do
+	local puff = box(scenery, UDim2.fromOffset(8, 8), UDim2.new(0.16, 0, 1, -ROAD), Color3.fromRGB(150, 146, 140), 0.5, Vector2.new(0.5, 0.5))
+	puff.BackgroundTransparency = 1
+	puffs[index] = puff
 end
 
 -- Progress bar and tips
@@ -111,11 +218,13 @@ barBack.Position = UDim2.fromScale(0.5, 0.64)
 barBack.Size = UDim2.new(0.5, 0, 0, 10)
 barBack.BackgroundColor3 = Color3.fromRGB(58, 52, 48)
 barBack.BorderSizePixel = 0
+barBack.ZIndex = 5
 barBack.Parent = root
 local barFill = Instance.new("Frame")
 barFill.Size = UDim2.fromScale(0, 1)
 barFill.BackgroundColor3 = Color3.fromRGB(235, 170, 50)
 barFill.BorderSizePixel = 0
+barFill.ZIndex = 6
 barFill.Parent = barBack
 local status = label({
 	AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.64, 16), Size = UDim2.new(0.5, 0, 0, 20),
@@ -128,10 +237,11 @@ local tipLabel = label({
 
 local progress = 0
 local shown = 0
+local statusBase = "Starting up"
 local function setProgress(value: number, message: string?)
 	progress = math.max(progress, value)
 	if message then
-		status.Text = message
+		statusBase = (message:gsub("%.+$", ""))
 	end
 end
 
@@ -159,9 +269,37 @@ task.spawn(function()
 end)
 
 local scroll = 0
+local clock = 0
+local offsets = { clouds = 0, hills = 0, pines = 0 }
 local connection = RunService.RenderStepped:Connect(function(deltaTime)
-	scroll = (scroll + deltaTime * 260) % (DASH + GAP)
+	clock += deltaTime
+	-- Everything speeds up a little as loading gets closer to done
+	local pace = 0.7 + 0.6 * shown
+	scroll = (scroll + deltaTime * 300 * pace) % (DASH + GAP)
 	dashes.Position = UDim2.new(0, -scroll, 0.5, -3)
+	offsets.clouds = (offsets.clouds + deltaTime * 14 * pace) % 1500
+	offsets.hills = (offsets.hills + deltaTime * 32 * pace) % 1680
+	offsets.pines = (offsets.pines + deltaTime * 130 * pace) % 550
+	clouds.Position = UDim2.fromOffset(-offsets.clouds, 70)
+	hills.Position = UDim2.new(0, -offsets.hills, 1, -ROAD)
+	pines.Position = UDim2.new(0, -offsets.pines, 1, -ROAD)
+	-- The bike bounces on the bumps and its wheels turn with the road
+	local bob = math.sin(clock * 15) * 1.6 + math.sin(clock * 6.3) * 1.2
+	bike.Position = UDim2.new(0.16, 0, 1, -ROAD + 4 + bob)
+	local spin = clock * 640 * pace
+	rearWheel.Rotation = spin
+	frontWheel.Rotation = spin
+	for index, puff in ipairs(puffs) do
+		local age = (clock + index * PUFF_LIFE / PUFFS) % PUFF_LIFE
+		local t = age / PUFF_LIFE
+		local size = 8 + 22 * t
+		puff.Size = UDim2.fromOffset(size, size)
+		puff.Position = UDim2.new(0.16, -14 - age * 110 * pace, 1, -ROAD - 14 - age * 16 + bob)
+		puff.BackgroundTransparency = 0.45 + 0.55 * t
+	end
+	-- The title band breathes, and the status line gets trailing dots
+	band.BackgroundColor3 = Color3.fromRGB(168, 36, 28):Lerp(Color3.fromRGB(196, 56, 40), (math.sin(clock * 2) + 1) / 2)
+	status.Text = statusBase .. string.rep(".", math.floor(clock * 2.5) % 4)
 	-- Ease the bar towards the real progress so it never jumps
 	shown += (progress - shown) * math.min(1, deltaTime * 4)
 	barFill.Size = UDim2.fromScale(math.clamp(shown, 0, 1), 1)
