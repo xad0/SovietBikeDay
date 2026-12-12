@@ -115,7 +115,13 @@ function WorldBootstrap.start(): CFrame
 		return vehicleSpawnCFrame
 	end
 	configureCountrysideLighting()
-	require(script.Parent.DayCycle).start()
+	-- Weather and the day cycle are extras: a failure there must not stop the world from being built.
+	local cycleOk, cycleFailure = pcall(function()
+		require(script.Parent.DayCycle).start()
+	end)
+	if not cycleOk then
+		warn("[WorldBootstrap] Day cycle failed: " .. tostring(cycleFailure))
+	end
 
 	BuildingManager.clearLegacyBuildings()
 	RoadGenerator.clear()

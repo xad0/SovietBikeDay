@@ -12,7 +12,7 @@ local Workspace = game:GetService("Workspace")
 ReplicatedFirst:RemoveDefaultLoadingScreen()
 
 local MIN_SECONDS = 3
-local MAX_SECONDS = 90 -- never trap anyone behind this screen
+local MAX_SECONDS = 60 -- never trap anyone behind this screen
 
 local TIPS = {
 	"Starting a bike: ignition (I), fuel tap (T), choke when cold (C), then kick it over with F.",
