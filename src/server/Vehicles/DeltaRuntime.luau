@@ -882,7 +882,7 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 	prompt.ObjectText = spec.name
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
 	prompt.HoldDuration = 0.2
-	prompt.MaxActivationDistance = 9
+	prompt.MaxActivationDistance = 12
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = root
 
@@ -902,12 +902,37 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 	root:SetNetworkOwner(nil)
 
 	prompt.Triggered:Connect(function(player)
-		if seat.Occupant or not player.Character then return end
+		local character = player.Character
+		if seat.Occupant or not character then return end
 		local ownerId = vehicle:GetAttribute("OwnerUserId")
 		if ownerId ~= nil and ownerId ~= player.UserId then return end
-		local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
-		if not humanoid then return end
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		if not humanoid or humanoid.Health <= 0 then return end
+		-- A rider who just got off, or was thrown off, can still be in a stale seat or lying on the ground.
+		-- Clear that first, or Sit silently does nothing and the bike cannot be mounted again.
+		if humanoid.SeatPart then
+			humanoid.Sit = false
+		end
+		local state = humanoid:GetState()
+		if state == Enum.HumanoidStateType.FallingDown or state == Enum.HumanoidStateType.Ragdoll
+			or state == Enum.HumanoidStateType.PlatformStanding or state == Enum.HumanoidStateType.Physics then
+			humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+		end
 		seat:Sit(humanoid)
+		-- If that did not take, put the rider on the seat and try once more.
+		task.delay(0.3, function()
+			if seat.Parent and not seat.Occupant and humanoid.Parent and humanoid.Health > 0 and not humanoid.SeatPart then
+				character:PivotTo(seat.CFrame * CFrame.new(0, 2, 0))
+				seat:Sit(humanoid)
+			end
+		end)
+	end)
+	-- Keep the prompt in step with the seat, so a missed change can never leave the bike without its Mount prompt.
+	task.spawn(function()
+		while model.Parent do
+			prompt.Enabled = seat.Occupant == nil
+			task.wait(0.5)
+		end
 	end)
 	seat:GetPropertyChangedSignal("Occupant"):Connect(function()
 		local occupant = seat.Occupant
