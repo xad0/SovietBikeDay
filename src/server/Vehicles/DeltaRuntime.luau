@@ -1781,7 +1781,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		steerPosition += (wantedSteer - steerPosition) * (1 - math.exp(-steerRate * deltaTime))
 		local rolling = math.clamp(speed / 8, -1, 1)
 		local tyreGrip = 0.55 + 0.45 * tyre / 100
-		local grip = tyreGrip * (1 + 0.06 * (tuning.tyres or 0)) * (1 - 0.22 * (((game:GetService("Workspace"):GetAttribute("Wetness") :: number?) or 0)))
+		local grip = tyreGrip * (1 + 0.06 * (tuning.tyres or 0)) * (1 - 0.22 * (((Workspace:GetAttribute("Wetness") :: number?) or 0)))
 		local yawRate = maxYawRate * grip * (1 - 0.3 * math.clamp(math.abs(speed) / 50, 0, 1) / grip)
 		-- Tyres only give so much sideways force: a = speed x turn rate cannot exceed grip x g.
 		-- Past that the bike runs wide instead of turning tighter, and it leans to match.
