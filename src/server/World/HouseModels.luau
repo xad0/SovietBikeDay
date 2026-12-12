@@ -32,11 +32,10 @@ local function window(model, cf, trim, shutter, flowers)
 	part(model, "Sill", Vector3.new(4.6, 0.35, 0.8), cf * CFrame.new(0, -2.4, -0.2), trim, Enum.Material.Wood)
 	part(model, "Crest", Vector3.new(4.6, 0.5, 0.6), cf * CFrame.new(0, 2.5, -0.15), trim, Enum.Material.Wood)
 	part(model, "LowerTransom", Vector3.new(3.2, 0.2, 0.5), cf * CFrame.new(0, -0.7, 0), trim, Enum.Material.Wood)
-	part(model, "Curtain", Vector3.new(3, 1.6, 0.1), cf * CFrame.new(0, 1.2, 0.3), rgb(226, 214, 190), Enum.Material.Fabric)
 	if flowers then
 		part(model, "FlowerBox", Vector3.new(4, 0.7, 0.9), cf * CFrame.new(0, -3, -0.75), rgb(110, 78, 52), Enum.Material.WoodPlanks)
 		part(model, "Geraniums", Vector3.new(3.6, 0.6, 0.7), cf * CFrame.new(0, -2.45, -0.75), rgb(176, 48, 52), Enum.Material.Grass)
-		part(model, "Leaves", Vector3.new(3.8, 0.4, 0.8), cf * CFrame.new(0, -2.7, -0.75), rgb(60, 110, 56), Enum.Material.Grass)
+		part(model, "Foliage", Vector3.new(3.8, 0.4, 0.8), cf * CFrame.new(0, -2.7, -0.75), rgb(60, 110, 56), Enum.Material.Grass)
 	end
 	if shutter then
 		for _, x in ipairs({ -3, 3 }) do
