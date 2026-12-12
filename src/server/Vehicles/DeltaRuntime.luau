@@ -2240,6 +2240,19 @@ function DeltaRuntime.start()
 			if ok and vehicle and vehicle:GetAttribute("VehicleId") == spec.id then
 				vehicle:SetAttribute("Tuning", HttpService:JSONEncode(Progression.tuning(player, spec.id)))
 			end
+			if ok then
+				-- Say what the part does, so the gain is not a secret you have to guess at
+				local upgrade = Upgrades.find(upgradeId)
+				local fitted = Progression.tuning(player, spec.id)
+				local tier = if upgrade then fitted[upgrade.id] or 0 else 0
+				if upgrade and tier > 0 then
+					local info = Upgrades.tierInfo(upgrade, tier, spec.id)
+					message = `{message} {table.concat(info.pros, ", ")}.`
+					if upgrade.id == "engine" or upgrade.id == "exhaust" or upgrade.id == "carb" then
+						message = `{message} The engine now makes {string.format("%.1f", spec.powerHp * Upgrades.powerMultiplier(fitted))} hp.`
+					end
+				end
+			end
 			garageRemote:FireClient(player, ok, message, true)
 		elseif action == "unlock" then
 			local spec = findSpec(id)
