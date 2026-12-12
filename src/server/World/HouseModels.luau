@@ -24,13 +24,20 @@ local function part(parent, name, size, cf, color, material, collide, class)
 end
 
 -- A window whose outward direction is the frame's -Z.
-local function window(model, cf, trim, shutter)
+local function window(model, cf, trim, shutter, flowers)
 	part(model, "Frame", Vector3.new(4, 4.6, 0.3), cf, trim, Enum.Material.Wood)
 	part(model, "Glass", Vector3.new(3.2, 3.8, 0.4), cf, rgb(70, 86, 96), Enum.Material.Glass)
 	part(model, "Mullion", Vector3.new(0.2, 3.8, 0.5), cf, trim, Enum.Material.Wood)
 	part(model, "Transom", Vector3.new(3.2, 0.2, 0.5), cf * CFrame.new(0, 0.7, 0), trim, Enum.Material.Wood)
 	part(model, "Sill", Vector3.new(4.6, 0.35, 0.8), cf * CFrame.new(0, -2.4, -0.2), trim, Enum.Material.Wood)
 	part(model, "Crest", Vector3.new(4.6, 0.5, 0.6), cf * CFrame.new(0, 2.5, -0.15), trim, Enum.Material.Wood)
+	part(model, "LowerTransom", Vector3.new(3.2, 0.2, 0.5), cf * CFrame.new(0, -0.7, 0), trim, Enum.Material.Wood)
+	part(model, "Curtain", Vector3.new(3, 1.6, 0.1), cf * CFrame.new(0, 1.2, 0.3), rgb(226, 214, 190), Enum.Material.Fabric)
+	if flowers then
+		part(model, "FlowerBox", Vector3.new(4, 0.7, 0.9), cf * CFrame.new(0, -3, -0.75), rgb(110, 78, 52), Enum.Material.WoodPlanks)
+		part(model, "Geraniums", Vector3.new(3.6, 0.6, 0.7), cf * CFrame.new(0, -2.45, -0.75), rgb(176, 48, 52), Enum.Material.Grass)
+		part(model, "Leaves", Vector3.new(3.8, 0.4, 0.8), cf * CFrame.new(0, -2.7, -0.75), rgb(60, 110, 56), Enum.Material.Grass)
+	end
 	if shutter then
 		for _, x in ipairs({ -3, 3 }) do
 			part(model, "Shutter", Vector3.new(1.7, 4.4, 0.25), cf * CFrame.new(x, 0, 0), shutter, Enum.Material.WoodPlanks)
@@ -53,6 +60,9 @@ local function house(spec)
 		end
 	else
 		part(model, "BrickBelt", Vector3.new(w + 0.2, 0.8, l + 0.2), CFrame.new(0, 1.5, 0), rgb(146, 66, 50), Enum.Material.Brick)
+		for y = 3.4, eaves - 1.6, 1.6 do
+			part(model, "BrickCourse", Vector3.new(w + 0.14, 0.18, l + 0.14), CFrame.new(0, y, 0), rgb(120, 54, 42), Enum.Material.Brick)
+		end
 		part(model, "BrickCornice", Vector3.new(w + 0.3, 0.6, l + 0.3), CFrame.new(0, eaves - 0.4, 0), rgb(146, 66, 50), Enum.Material.Brick)
 	end
 	for _, x in ipairs({ -w / 2, w / 2 }) do
@@ -70,6 +80,11 @@ local function house(spec)
 		local pitch = math.atan2(fullRise, half)
 		local roofCf = CFrame.new(side * half / 2, eaves + rise - fullRise / 2 + 0.25, 0) * CFrame.Angles(0, 0, -side * pitch)
 		part(model, "RoofSheet", Vector3.new(slope, 0.4, l + 2.4), roofCf, spec.roof, spec.roofMaterial, true)
+		local battenColor = spec.roof:Lerp(Color3.new(0, 0, 0), 0.28)
+		for z = -l / 2 - 0.6, l / 2 + 0.6, 4.6 do
+			part(model, "Batten", Vector3.new(slope, 0.16, 0.22), roofCf * CFrame.new(0, 0.26, z), battenColor, spec.roofMaterial)
+		end
+		part(model, "Gutter", Vector3.new(0.45, 0.45, l + 2.4), CFrame.new(side * (half + 0.15), eaves + rise - fullRise + 0.05, 0), rgb(92, 94, 92), Enum.Material.Metal)
 		for _, z in ipairs({ -l / 2 - 1.25, l / 2 + 1.25 }) do
 			part(model, "BargeBoard", Vector3.new(slope, 0.8, 0.3), roofCf * CFrame.new(0, -0.2, z), spec.trim, Enum.Material.Wood)
 		end
@@ -78,7 +93,7 @@ local function house(spec)
 
 	-- Street gable: two windows and an attic light
 	for _, x in ipairs({ -w / 4, w / 4 }) do
-		window(model, CFrame.new(x, 6.2, l / 2 + 0.15) * CFrame.Angles(0, math.pi, 0), spec.trim, spec.shutter)
+		window(model, CFrame.new(x, 6.2, l / 2 + 0.15) * CFrame.Angles(0, math.pi, 0), spec.trim, spec.shutter, true)
 		window(model, CFrame.new(x * 1.35, 6.2, -l / 2 - 0.15), spec.trim, nil)
 	end
 	for _, z in ipairs({ -l / 2, l / 2 }) do
@@ -109,12 +124,26 @@ local function house(spec)
 		part(model, "PorchRoof", Vector3.new(6.4, 0.35, depth + 1), CFrame.new(side * 2.8, 10.2, pz) * CFrame.Angles(0, 0, -side * math.rad(26)), spec.roof, spec.roofMaterial, true)
 	end
 	part(model, "Door", Vector3.new(3.8, 7.2, 0.4), CFrame.new(0, 4.6, front - 0.2), spec.door, Enum.Material.WoodPlanks)
+	part(model, "DoorFrame", Vector3.new(4.7, 0.5, 0.5), CFrame.new(0, 8.4, front - 0.1), spec.trim, Enum.Material.Wood)
+	for _, x in ipairs({ -2.2, 2.2 }) do
+		part(model, "DoorJamb", Vector3.new(0.5, 7.8, 0.5), CFrame.new(x, 4.8, front - 0.1), spec.trim, Enum.Material.Wood)
+	end
+	for _, y in ipairs({ 3.2, 6.2 }) do
+		part(model, "DoorPanel", Vector3.new(2.8, 2.2, 0.15), CFrame.new(0, y + 0.4, front - 0.45), spec.door:Lerp(Color3.new(0, 0, 0), 0.2), Enum.Material.WoodPlanks)
+	end
+	part(model, "Lantern", Vector3.new(0.6, 0.9, 0.6), CFrame.new(2.9, 7.4, front - 0.5), rgb(255, 226, 160), Enum.Material.Neon)
 	part(model, "Handle", Vector3.new(0.3, 0.3, 0.3), CFrame.new(1.2, 4.4, front - 0.55), rgb(180, 160, 100), Enum.Material.Metal)
 	for step = 1, 5 do
 		local top = 1 - step * 0.5
 		part(model, "Step", Vector3.new(5, top + 2, 0.7), CFrame.new(0, (top - 2) / 2, front - depth - step * 0.7 + 0.35), rgb(132, 128, 120), Enum.Material.Concrete, true)
 	end
 
+	-- A television aerial on the ridge: a Soviet roof is not complete without one
+	local ridgeTop = eaves + rise + 0.65
+	part(model, "AerialMast", Vector3.new(0.25, 8, 0.25), CFrame.new(0, ridgeTop + 4, l * 0.28), rgb(150, 152, 150), Enum.Material.Metal)
+	for index, y in ipairs({ 6.2, 4.8, 3.4 }) do
+		part(model, "AerialBar", Vector3.new(0.15, 0.15, 5.2 - index * 0.9), CFrame.new(0, ridgeTop + y, l * 0.28), rgb(150, 152, 150), Enum.Material.Metal)
+	end
 	local chimneyY = eaves + rise * 0.75
 	part(model, "Chimney", Vector3.new(2.2, 6, 2.2), CFrame.new(w * 0.16, chimneyY, l * 0.18), rgb(146, 66, 50), Enum.Material.Brick, true)
 	part(model, "ChimneyCap", Vector3.new(2.8, 0.4, 2.8), CFrame.new(w * 0.16, chimneyY + 3.2, l * 0.18), rgb(150, 148, 140), Enum.Material.Concrete)

@@ -4,6 +4,8 @@
 
 local Workspace = game:GetService("Workspace")
 
+local PeopleModels = require(script.Parent.PeopleModels)
+
 local SpawnHouse = {}
 
 local HOUSE_WIDTH = 22 -- the dwelling, along the road
@@ -558,41 +560,169 @@ local function promptAnchor(model: Model, name: string, cf: CFrame, action: stri
 	return prompt
 end
 
--- The bike market: a fenced lot with a booth. Players list their own bikes for sale here and buy the ones others list.
+-- The bike market: an open-air turgus. A fenced cobbled lot with a main booth, six stalls with striped awnings
+-- (tyres, helmets, fuel, parts), bunting, vendors behind the counters and shoppers walking about.
+-- Players list their own bikes for sale here and buy the ones others list.
+local STALL_COLORS = {
+	{ rgb(176, 48, 40), rgb(232, 224, 204) },
+	{ rgb(52, 88, 140), rgb(232, 224, 204) },
+	{ rgb(60, 112, 70), rgb(232, 224, 204) },
+	{ rgb(200, 150, 50), rgb(232, 224, 204) },
+}
+local VENDOR_NAMES = { "Jonas", "Petras", "Algis", "Rimas", "Stasys", "Vytautas", "Romas", "Kazys" }
+
+-- One stall. `cf` is its floor position; local -Z is the customer side, +Z the vendor's back.
+local function buildStall(model: Model, cf: CFrame, label: string, wares: string, colors: { Color3 }, vendorName: string, random: Random)
+	local wood = rgb(122, 92, 62)
+	for _, x in ipairs({ -3.8, 3.8 }) do
+		for _, z in ipairs({ -2.2, 2.2 }) do
+			part(model, "StallPost", Vector3.new(0.4, 8, 0.4), cf * CFrame.new(x, 4.2, z), wood, Enum.Material.Wood, false)
+		end
+	end
+	-- Striped awning, sloping down towards the customers
+	for strip = 0, 5 do
+		local x = -3.75 + strip * 1.5
+		part(model, "Awning", Vector3.new(1.5, 0.25, 6.6), cf * CFrame.new(x, 8.4, -0.2) * CFrame.Angles(math.rad(-12), 0, 0),
+			colors[strip % 2 + 1], Enum.Material.Fabric, false)
+		part(model, "Valance", Vector3.new(1.5, 0.9, 0.15), cf * CFrame.new(x, 7.1, -3.55) * CFrame.Angles(math.rad(-12), 0, 0),
+			colors[(strip + 1) % 2 + 1], Enum.Material.Fabric, false)
+	end
+	part(model, "StallBack", Vector3.new(8, 6, 0.3), cf * CFrame.new(0, 3.3, 2.4), rgb(84, 64, 46), Enum.Material.WoodPlanks, false)
+	part(model, "Counter", Vector3.new(7.6, 0.5, 2.2), cf * CFrame.new(0, 3.3, -1.3), rgb(150, 114, 76), Enum.Material.Wood, false)
+	local front = part(model, "CounterFront", Vector3.new(7.6, 3.1, 0.3), cf * CFrame.new(0, 1.75, -2.35), rgb(70, 54, 40), Enum.Material.WoodPlanks, true)
+	signText(front, label, Enum.NormalId.Front, rgb(236, 226, 196))
+	-- A bare bulb on a cord
+	part(model, "Bulb", Vector3.new(0.6, 0.6, 0.6), cf * CFrame.new(0, 6.6, -0.8), rgb(255, 226, 160), Enum.Material.Neon, false)
+
+	local black, steel = rgb(30, 30, 32), rgb(150, 152, 152)
+	if wares == "tyres" then
+		for index, x in ipairs({ -2.6, -0.9, 0.8, 2.5 }) do
+			part(model, "Tyre", Vector3.new(1.2, 2.7, 2.7), cf * CFrame.new(x, 4.6 + (index % 2) * 0.4, 2.0) * CFrame.Angles(0, math.rad(90), 0), black, Enum.Material.Rubber, false).Shape = Enum.PartType.Cylinder
+		end
+		for index = 0, 2 do
+			part(model, "TyreStack", Vector3.new(0.9, 2.2, 2.2), cf * CFrame.new(-2.4, 3.9 + index * 0.9, -1.2) * CFrame.Angles(0, 0, math.rad(90)), black, Enum.Material.Rubber, false).Shape = Enum.PartType.Cylinder
+		end
+	elseif wares == "helmets" then
+		for index, x in ipairs({ -2.7, -0.9, 0.9, 2.7 }) do
+			local color = ({ rgb(200, 60, 50), rgb(230, 226, 214), rgb(60, 90, 140), rgb(220, 180, 60) })[index]
+			part(model, "Helmet", Vector3.new(1.6, 1.4, 1.7), cf * CFrame.new(x, 4.35, -1.3), color, Enum.Material.SmoothPlastic, false).Shape = Enum.PartType.Ball
+			part(model, "Visor", Vector3.new(1.2, 0.5, 0.2), cf * CFrame.new(x, 4.3, -2.1), rgb(40, 48, 56), Enum.Material.Glass, false)
+		end
+	elseif wares == "fuel" then
+		for _, x in ipairs({ -2.8, -1.2, 0.4 }) do
+			part(model, "Jerrycan", Vector3.new(1.3, 1.8, 0.8), cf * CFrame.new(x, 4.5, -1.3), rgb(176, 54, 40), Enum.Material.Metal, false)
+			part(model, "CanCap", Vector3.new(0.4, 0.3, 0.4), cf * CFrame.new(x + 0.3, 5.55, -1.3), rgb(40, 40, 40), Enum.Material.Metal, false)
+		end
+		for _, x in ipairs({ 2.0, 3.0 }) do
+			part(model, "Barrel", Vector3.new(2.6, 2, 2), cf * CFrame.new(x, 1.4, -3.2) * CFrame.Angles(0, 0, math.rad(90)), rgb(60, 84, 100), Enum.Material.Metal, false).Shape = Enum.PartType.Cylinder
+		end
+	else -- parts
+		for index = 1, 6 do
+			part(model, "PartBox", Vector3.new(1.1 + (index % 2) * 0.4, 0.9, 0.9), cf * CFrame.new(-3 + index * 1.0, 3.9, -1.3),
+				({ rgb(120, 100, 70), rgb(90, 96, 90), rgb(150, 120, 60) })[index % 3 + 1], Enum.Material.Cardboard, false)
+		end
+		part(model, "ExhaustHang", Vector3.new(4.8, 0.5, 0.5), cf * CFrame.new(1.2, 5.6, 2.0), steel, Enum.Material.Metal, false).Shape = Enum.PartType.Cylinder
+		part(model, "ChainHang", Vector3.new(0.3, 2, 0.3), cf * CFrame.new(-2.5, 5.2, 2.1), rgb(70, 70, 72), Enum.Material.Metal, false)
+	end
+
+	PeopleModels.person(model, cf * CFrame.new(0, 0.2, 0.7), {
+		random = random, name = vendorName, apron = true, hat = "cap", pose = if random:NextNumber() < 0.5 then "wave" else "lean",
+	})
+end
+
 function SpawnHouse.buildMarket(parent: Instance, center: Vector3, toRoad: Vector3): boolean
-	local W, D = 36, 26
-	local site = prepareSite(parent, "Bike market", center, toRoad, W, D)
+	local W, D = 56, 36
+	local site = prepareSite(parent, "Bike market", center, toRoad, W, D, 20)
 	if not site then
 		return false
 	end
 	local model, floorY, at = site.model, site.floorY, site.at
-	part(model, "Yard", Vector3.new(W, 0.2, D), at(0, 0.1, 0), rgb(96, 96, 92), Enum.Material.Asphalt)
+	local random = Random.new(7)
+	part(model, "Yard", Vector3.new(W, 0.2, D), at(0, 0.1, 0), rgb(110, 104, 94), Enum.Material.Cobblestone)
+	-- A packed-earth path from the entrance to the booth
+	part(model, "Path", Vector3.new(7, 0.05, D - 2), at(0, 0.23, 0), rgb(124, 108, 84), Enum.Material.Ground, false)
 	-- Painted bays for the bikes on offer
 	for bay = -3, 3 do
-		part(model, "BayLine", Vector3.new(0.3, 0.05, 6), at(bay * 4.4, 0.23, 5), rgb(226, 218, 190), Enum.Material.SmoothPlastic, false)
+		part(model, "BayLine", Vector3.new(0.3, 0.05, 6), at(bay * 4.4, 0.26, 3), rgb(226, 218, 190), Enum.Material.SmoothPlastic, false)
 	end
 	-- Low fence along the sides and back, open at the road
 	for _, side in ipairs({ -1, 1 }) do
 		part(model, "FenceSide", Vector3.new(0.4, 3, D), at(side * (W / 2 - 0.2), 1.7, 0), rgb(122, 96, 66), Enum.Material.WoodPlanks)
 	end
 	part(model, "FenceBack", Vector3.new(W, 3, 0.4), at(0, 1.7, D / 2 - 0.2), rgb(122, 96, 66), Enum.Material.WoodPlanks)
-	-- The booth
+
+	-- The main booth, at the back
 	part(model, "BoothFloor", Vector3.new(8, 0.3, 6), at(0, 0.3, D / 2 - 4), rgb(110, 108, 100), Enum.Material.Concrete)
 	part(model, "BoothBack", Vector3.new(8, 7, 0.5), at(0, 3.8, D / 2 - 1.2), rgb(70, 96, 128), Enum.Material.WoodPlanks)
 	part(model, "BoothSideL", Vector3.new(0.5, 7, 5), at(-3.75, 3.8, D / 2 - 3.7), rgb(70, 96, 128), Enum.Material.WoodPlanks)
 	part(model, "BoothSideR", Vector3.new(0.5, 7, 5), at(3.75, 3.8, D / 2 - 3.7), rgb(70, 96, 128), Enum.Material.WoodPlanks)
 	part(model, "BoothRoof", Vector3.new(10, 0.6, 7.5), at(0, 7.6, D / 2 - 3.8) * CFrame.Angles(math.rad(8), 0, 0), rgb(80, 82, 80), Enum.Material.Metal, false)
 	part(model, "Counter", Vector3.new(7, 0.5, 1.6), at(0, 3.5, D / 2 - 5.9), rgb(112, 78, 50), Enum.Material.Wood)
+	part(model, "CounterFront", Vector3.new(7, 3.2, 0.3), at(0, 1.9, D / 2 - 6.6), rgb(70, 54, 40), Enum.Material.WoodPlanks)
+	PeopleModels.person(model, at(0, 0.45, D / 2 - 3.4), { random = random, name = "Dealer", apron = true, hat = "ushanka", pose = "hold" })
+
 	-- Signboard on posts above the entrance
 	for _, side in ipairs({ -1, 1 }) do
 		part(model, "SignPost", Vector3.new(0.6, 12, 0.6), at(side * (W / 2 - 1), 6, -D / 2 + 0.5), rgb(70, 56, 42), Enum.Material.Wood)
 	end
 	local board = part(model, "SignBoard", Vector3.new(W - 4, 3, 0.5), at(0, 11, -D / 2 + 0.5), rgb(32, 44, 34), Enum.Material.Wood, false)
 	signText(board, "BIKE MARKET  -  BUY AND SELL", Enum.NormalId.Front, rgb(236, 226, 196))
+	part(model, "SignTrim", Vector3.new(W - 3.4, 0.4, 0.7), at(0, 12.7, -D / 2 + 0.5), rgb(168, 40, 32), Enum.Material.Wood, false)
+
+	-- Six stalls: two down each side, two flanking the booth
+	local sideStalls = {
+		{ x = -W / 2 + 4.8, z = -8, yaw = -90, label = "TYRES", wares = "tyres" },
+		{ x = -W / 2 + 4.8, z = 2, yaw = -90, label = "HELMETS", wares = "helmets" },
+		{ x = W / 2 - 4.8, z = -8, yaw = 90, label = "FUEL", wares = "fuel" },
+		{ x = W / 2 - 4.8, z = 2, yaw = 90, label = "SPARE PARTS", wares = "parts" },
+		{ x = -16, z = D / 2 - 3.2, yaw = 0, label = "PARTS", wares = "parts" },
+		{ x = 16, z = D / 2 - 3.2, yaw = 0, label = "HELMETS", wares = "helmets" },
+	}
+	for index, stall in ipairs(sideStalls) do
+		buildStall(model, at(stall.x, 0.2, stall.z) * CFrame.Angles(0, math.rad(stall.yaw), 0), stall.label, stall.wares,
+			STALL_COLORS[index % #STALL_COLORS + 1], VENDOR_NAMES[index], random)
+	end
+
+	-- Bunting between two masts across the lot
+	for _, side in ipairs({ -1, 1 }) do
+		part(model, "Mast", Vector3.new(0.5, 13, 0.5), at(side * 21, 6.5, -3), rgb(70, 56, 42), Enum.Material.Wood, false)
+	end
+	part(model, "Wire", Vector3.new(42, 0.12, 0.12), at(0, 12.6, -3), rgb(40, 40, 40), Enum.Material.Metal, false)
+	local flagColors = { rgb(176, 48, 40), rgb(232, 224, 204), rgb(52, 88, 140), rgb(220, 180, 60) }
+	for flag = 0, 13 do
+		part(model, "Flag", Vector3.new(1.4, 1.5, 0.08), at(-19.5 + flag * 3, 11.8, -3) * CFrame.Angles(0, 0, math.rad(45)),
+			flagColors[flag % 4 + 1], Enum.Material.Fabric, false)
+	end
+
+	-- Crates, barrels and a bench to make it feel lived in
+	for _, side in ipairs({ -1, 1 }) do
+		part(model, "CrateStack", Vector3.new(2.4, 2.4, 2.4), at(side * (W / 2 - 3), 1.4, -D / 2 + 2.4), rgb(144, 112, 70), Enum.Material.Wood, false)
+		part(model, "CrateTop", Vector3.new(2, 1.8, 2), at(side * (W / 2 - 3), 3.5, -D / 2 + 2.4) * CFrame.Angles(0, math.rad(20), 0), rgb(130, 100, 62), Enum.Material.Wood, false)
+		part(model, "Barrel", Vector3.new(2.6, 2.2, 2.2), at(side * (W / 2 - 5.6), 1.4, -D / 2 + 2.2) * CFrame.Angles(0, 0, math.rad(90)), rgb(92, 70, 52), Enum.Material.Wood, false).Shape = Enum.PartType.Cylinder
+	end
+	part(model, "BenchSeat", Vector3.new(5, 0.4, 1.4), at(-9, 1.7, D / 2 - 2.6), rgb(130, 100, 66), Enum.Material.WoodPlanks, false)
+	for _, x in ipairs({ -10.8, -7.2 }) do
+		part(model, "BenchLeg", Vector3.new(0.4, 1.5, 1.2), at(x, 0.95, D / 2 - 2.6), rgb(90, 70, 50), Enum.Material.Wood, false)
+	end
+
+	-- Shoppers: talking in pairs, browsing, one carrying a bag
+	local shoppers = {
+		{ x = -9, z = -3, yaw = 140, pose = "stand" }, { x = -7.4, z = -2.2, yaw = -35, pose = "wave" },
+		{ x = 9, z = -3, yaw = -150, pose = "hold" }, { x = 7.6, z = -4.2, yaw = 40, pose = "stand" },
+		{ x = -17, z = -2, yaw = -90, pose = "stand" }, { x = 17, z = -3, yaw = 90, pose = "stand" },
+		{ x = -4, z = 9, yaw = 180, pose = "lean" }, { x = 12, z = 9, yaw = 200, pose = "stand" },
+	}
+	for index, shopper in ipairs(shoppers) do
+		PeopleModels.person(model, at(shopper.x, 0.2, shopper.z) * CFrame.Angles(0, math.rad(shopper.yaw), 0), {
+			random = random, pose = shopper.pose, bag = index % 3 == 0, female = index % 2 == 0,
+			hat = if index % 2 == 0 then "scarf" else nil,
+		})
+	end
+
 	local lamp = part(model, "Lamp", Vector3.new(1, 1, 1), at(0, 6.5, D / 2 - 4), rgb(255, 224, 160), Enum.Material.Neon, false)
 	local light = Instance.new("PointLight")
-	light.Range = 28
-	light.Brightness = 1.2
+	light.Range = 34
+	light.Brightness = 1.4
 	light.Color = lamp.Color
 	light.Shadows = false
 	light.Parent = lamp
