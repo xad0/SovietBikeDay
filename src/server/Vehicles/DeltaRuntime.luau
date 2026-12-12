@@ -2158,7 +2158,8 @@ function DeltaRuntime.start()
 	remotes.Parent = ReplicatedStorage
 	local controlRemote = getRemote(remotes, "DeltaControl")
 	local garageRemote = getRemote(remotes, "Garage")
-	Market.start(remotes, {
+	-- The market is an extra: if it fails to start, the bikes and garage must still work.
+	local marketOk, marketFailure = pcall(Market.start, remotes, {
 		removeSpawned = function(player: Player, vehicleId: string)
 			local vehicle = owned[player]
 			if vehicle and vehicle:GetAttribute("VehicleId") == vehicleId then
@@ -2166,6 +2167,9 @@ function DeltaRuntime.start()
 			end
 		end,
 	})
+	if not marketOk then
+		warn("[DeltaRuntime] Bike market failed to start: " .. tostring(marketFailure))
+	end
 
 	local garageCalls: { [Player]: { number } } = {}
 	garageRemote.OnServerEvent:Connect(function(player, action, id, upgradeId, tier)
