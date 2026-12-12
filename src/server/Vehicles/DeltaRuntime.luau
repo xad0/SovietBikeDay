@@ -59,7 +59,7 @@ local throttleResponse = 5 -- how fast the twist grip opens, in full turns per s
 local maxSteerDegrees = 28
 local steerResponse = 13 -- how fast the handlebars move towards the rider's input, in full locks per second
 local steerReturn = 11 -- and how fast they come back to centre when the rider lets go or reverses
-local steerSpeedFade = 0.3 -- how much of the lock is lost by the time the bike is at full speed (fast bikes twitch otherwise)
+local steerSpeedFade = 0.4 -- how much of the lock is lost by the time the bike is at full speed (fast bikes twitch otherwise)
 local yawSmoothing = 16 -- how quickly the turn rate follows the handlebars; removes the stepped feel of a held key
 -- Wheelies: hold X with the throttle open, clutch out, in gear. The balance point is about 40 degrees.
 local wheelieMaxAngle = 1.15 -- past this the bike loops out

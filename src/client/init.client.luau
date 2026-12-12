@@ -179,13 +179,26 @@ RunService.RenderStepped:Connect(function(deltaTime)
 	hud.update()
 	throttle = (if heldActions.DeltaThrottle then 1 else 0)
 		- (if heldActions.DeltaBrake then 1 else 0)
-	steer = (if heldActions.DeltaSteerRight then 1 else 0)
-		- (if heldActions.DeltaSteerLeft then 1 else 0)
+	-- Keys give full lock, a gamepad stick gives exactly as much as you push.
+	local seatSpeed = math.abs(currentSeat.AssemblyLinearVelocity:Dot(currentSeat.CFrame.LookVector))
+	local target = (if heldActions.DeltaSteerRight then 1 else 0) - (if heldActions.DeltaSteerLeft then 1 else 0)
+	if target == 0 then
+		for _, state in ipairs(game:GetService("UserInputService"):GetGamepadState(Enum.UserInputType.Gamepad1)) do
+			if state.KeyCode == Enum.KeyCode.Thumbstick1 and math.abs(state.Position.X) > 0.12 then
+				target = math.clamp((math.abs(state.Position.X) - 0.12) / 0.88, 0, 1) * math.sign(state.Position.X)
+			end
+		end
+	end
+	-- The bars move towards the target instead of jumping to it: a short tap is a small correction,
+	-- holding the key is full lock in about a fifth of a second, and it is slower to turn in at speed.
+	local ramp = if target == 0 or target * steer < 0 then 10 else 6 - 2.5 * math.clamp(seatSpeed / 70, 0, 1)
+	local stepSize = ramp * deltaTime
+	steer = if steer < target then math.min(steer + stepSize, target) else math.max(steer - stepSize, target)
+	steer = math.floor(steer * 20 + 0.5) / 20 -- 20 steps each way keeps the network traffic small
 	local joint = steeringJoint
 	if joint and joint.Parent then
 		-- Same speed fade as the server, so the prediction and the real handlebars agree.
-		local seatSpeed = math.abs(currentSeat.AssemblyLinearVelocity:Dot(currentSeat.CFrame.LookVector))
-		local lock = 1 - 0.55 * math.clamp(seatSpeed / 70, 0, 1)
+		local lock = 1 - 0.4 * math.clamp(seatSpeed / 70, 0, 1)
 		local wanted = steer * lock
 		local rate = if steer == 0 or wanted * visualSteer < 0 then 12 else 9
 		visualSteer += (wanted - visualSteer) * (1 - math.exp(-rate * deltaTime))
