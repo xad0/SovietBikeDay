@@ -6,6 +6,8 @@
 
 local TreeModels = {}
 
+local TreeMeshes = require(script.Parent.TreeMeshes)
+
 local function rgb(r, g, b)
 	return Color3.fromRGB(r, g, b)
 end
@@ -284,6 +286,13 @@ end
 
 -- Builds a tree standing on position. full = the detailed version.
 function TreeModels.build(folder, kind, position, rand, full)
+	-- Detailed trees use the high-resolution meshes when the mesh API is available (see TreeMeshes).
+	if full and kind ~= "Apple" and TreeMeshes.isReady() then
+		local ok, meshTree = pcall(TreeMeshes.place, folder, kind, position, rand)
+		if ok and meshTree then
+			return meshTree
+		end
+	end
 	local builder = builders[kind] or builders.Pine
 	local m = Instance.new("Model")
 	m.Name = kind

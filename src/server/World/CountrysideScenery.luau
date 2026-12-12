@@ -1199,6 +1199,13 @@ local function atmosphere()
 end
 
 function CountrysideScenery.build()
+	-- High-resolution mesh trees, if the mesh API is switched on; otherwise the parts-built trees are used.
+	local meshOk, meshFailure = pcall(function()
+		require(script.Parent.TreeMeshes).prepare()
+	end)
+	if not meshOk then
+		warn("[CountrysideScenery] Mesh trees failed: " .. tostring(meshFailure))
+	end
 	local old = Workspace:FindFirstChild(FOLDER_NAME)
 	if old then
 		old:Destroy()
