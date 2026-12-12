@@ -883,7 +883,11 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 		end,
 	}
 	VehicleDetails.add(kit, spec, model, seat)
-	TunedParts.attach(kit, model)
+	-- Fitted-part models are decoration: if they fail the bike must still be built.
+	local tunedOk, tunedFailure = pcall(TunedParts.attach, kit, model)
+	if not tunedOk then
+		warn("[DeltaRuntime] Tuned parts failed for " .. spec.name .. ": " .. tostring(tunedFailure))
+	end
 	kits[model] = kit
 
 	local prompt = Instance.new("ProximityPrompt")
@@ -1236,7 +1240,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 
 	local kit = kits[vehicle]
 	if kit then
-		Switches.attach(kit, vehicle, function(player, action)
+		local switchesOk, switchesFailure = pcall(Switches.attach, kit, vehicle, function(player, action)
 			-- Only the owner flips switches, from beside the bike, and not while someone else sits on it.
 			if vehicle:GetAttribute("OwnerUserId") ~= player.UserId then
 				return
@@ -1252,6 +1256,9 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			end
 			flip(player, action)
 		end)
+		if not switchesOk then
+			warn("[DeltaRuntime] Switches failed for " .. spec.name .. ": " .. tostring(switchesFailure))
+		end
 	end
 	kits[vehicle] = nil
 
