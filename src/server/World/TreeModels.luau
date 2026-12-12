@@ -327,4 +327,21 @@ function TreeModels.undergrowth(folder, position, rand)
 	end
 end
 
+-- Trees are scenery: if one ever errors, skip that tree (and say so once) instead of stopping the whole world build.
+local warned = false
+for _, name in ipairs({ "build", "shrub", "undergrowth" }) do
+	local original = TreeModels[name]
+	TreeModels[name] = function(...)
+		local ok, result = pcall(original, ...)
+		if not ok then
+			if not warned then
+				warned = true
+				warn("[TreeModels] " .. name .. " failed: " .. tostring(result))
+			end
+			return nil
+		end
+		return result
+	end
+end
+
 return table.freeze(TreeModels)
