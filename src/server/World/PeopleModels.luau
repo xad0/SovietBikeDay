@@ -136,6 +136,10 @@ function PeopleModels.person(parent, cf, opts)
 		label.Parent = gui
 	end
 
+	-- Streams in whole (so the client can animate it as one piece) and is tagged for the client's idle animation
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+	model:SetAttribute("Phase", random:NextNumber(0, 6.28))
+	game:GetService("CollectionService"):AddTag(model, "Villager")
 	model.Parent = parent
 	return model
 end

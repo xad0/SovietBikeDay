@@ -88,6 +88,7 @@ startSafely("MiniMap")
 startSafely("Sounds")
 startSafely("SettingsMenu")
 startSafely("WeatherFX")
+startSafely("Villagers")
 
 local function handleAction(actionName: string, inputState: Enum.UserInputState): Enum.ContextActionResult
 	if not currentSeat or inputState ~= Enum.UserInputState.Begin then
