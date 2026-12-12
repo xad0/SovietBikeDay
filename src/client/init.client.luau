@@ -65,7 +65,15 @@ local shop = require(Controllers:WaitForChild("ShopMenu")).start()
 require(Controllers:WaitForChild("GarageMenu")).start(shop.open)
 require(Controllers:WaitForChild("WorkbenchMenu")).start(shop.open)
 require(Controllers:WaitForChild("Wallet")).start()
-require(Controllers:WaitForChild("MarketMenu")).start()
+-- The market menu waits for the server's remote; run it on its own so a slow or failed market can never hold up the rest of the client.
+task.spawn(function()
+	local ok, failure = pcall(function()
+		require(Controllers:WaitForChild("MarketMenu")).start()
+	end)
+	if not ok then
+		warn("[Client] Market menu failed: " .. tostring(failure))
+	end
+end)
 require(Controllers:WaitForChild("AdminMenu")).start()
 require(Controllers:WaitForChild("MiniMap")).start()
 require(Controllers:WaitForChild("Sounds")).start()
