@@ -38,3 +38,10 @@ A full day lasts 24 minutes of real time, starting at the overcast morning. Ligh
 - The BUY tab can be filtered by model, minimum condition and maximum price, and sorted by price. Ten local sellers are always there. When one sells a bike, another turns up after a minute or two.
 - The sell spot is further along the road. The SELL tab lets you sell a bike to the dealer for a fixed offer, or list it for other players at your own price (up to 12 listings).
 - A listed bike cannot be ridden until it sells or you take it off the market. Listings vanish when you leave the server.
+- The market is a turgus: stalls with striped awnings, named vendors and shoppers who breathe and glance around (animated on your screen only).
+
+## Loading
+A loading screen with tips covers the game until the world is built, your character has spawned and the ground around you has streamed in. It gives up waiting after 60 seconds.
+
+## If something breaks
+Extras (market, fitted-part models, bike switches, day cycle, weather, sounds, settings, villagers) start in protected calls. If one fails, the rest of the game still runs and the Output window shows a warning that names it.
