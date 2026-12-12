@@ -4,7 +4,16 @@
 
 local Workspace = game:GetService("Workspace")
 
-local PeopleModels = require(script.Parent.PeopleModels)
+-- Decoration only: if the people module fails, the market still builds without them.
+local peopleLoaded, peopleModule = pcall(require, script.Parent.PeopleModels)
+local PeopleModels = if peopleLoaded then peopleModule else {
+	person = function(): any
+		return nil
+	end,
+}
+if not peopleLoaded then
+	warn("[SpawnHouse] People module failed to load: " .. tostring(peopleModule))
+end
 
 local SpawnHouse = {}
 

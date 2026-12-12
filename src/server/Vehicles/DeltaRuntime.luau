@@ -16,7 +16,17 @@ local VehicleRoster = require(ReplicatedStorage.Shared.VehicleDefinitions.Vehicl
 local VehicleDetails = require(script.Parent.VehicleDetails)
 local TunedParts = require(script.Parent.TunedParts)
 local Switches = require(script.Parent.Switches)
-local Market = require(script.Parent.Parent.Market)
+-- Loaded defensively: the market is an extra, and an error in it must not stop the bikes from loading.
+local marketLoaded, marketModule = pcall(require, script.Parent.Parent.Market)
+local Market = if marketLoaded then marketModule else {
+	isListed = function(_player: Player, _vehicleId: string): boolean
+		return false
+	end,
+	start = function() end,
+}
+if not marketLoaded then
+	warn("[DeltaRuntime] Market module failed to load: " .. tostring(marketModule))
+end
 local TorusMesh = require(script.Parent.TorusMesh)
 
 -- Smooth tyre and rim rings, built once in the background; wheels fall back to plain parts until ready.
