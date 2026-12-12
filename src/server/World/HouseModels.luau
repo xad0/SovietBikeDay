@@ -44,7 +44,7 @@ local function window(model, cf, trim, shutter, flowers)
 	end
 end
 
-local function house(spec)
+local function buildHouse(spec)
 	local model = Instance.new("Model")
 	model.Name = spec.name
 	local w, l, h, rise = spec.width, spec.length, spec.height, spec.rise
@@ -147,6 +147,26 @@ local function house(spec)
 	part(model, "Chimney", Vector3.new(2.2, 6, 2.2), CFrame.new(w * 0.16, chimneyY, l * 0.18), rgb(146, 66, 50), Enum.Material.Brick, true)
 	part(model, "ChimneyCap", Vector3.new(2.8, 0.4, 2.8), CFrame.new(w * 0.16, chimneyY + 3.2, l * 0.18), rgb(150, 148, 140), Enum.Material.Concrete)
 	return model
+end
+
+-- A plain box house, used only if the detailed builder ever errors, so no caller is left without a house.
+local function plainHouse(spec)
+	local model = Instance.new("Model")
+	model.Name = spec.name
+	local w, l, h = spec.width, spec.length, spec.height
+	model.PrimaryPart = part(model, "Foundation", Vector3.new(w + 1, 3, l + 1), CFrame.new(0, -0.5, 0), rgb(116, 112, 104), Enum.Material.Cobblestone, true)
+	part(model, "Walls", Vector3.new(w, h, l), CFrame.new(0, 1 + h / 2, 0), spec.wall, spec.wallMaterial, true)
+	part(model, "Roof", Vector3.new(w + 3, 0.6, l + 2.4), CFrame.new(0, 1 + h + 2, 0), spec.roof, spec.roofMaterial, true)
+	return model
+end
+
+local function house(spec)
+	local ok, result = pcall(buildHouse, spec)
+	if ok then
+		return result
+	end
+	warn("[HouseModels] Detailed house failed, using a plain one: " .. tostring(result))
+	return plainHouse(spec)
 end
 
 local TIMBER_WALLS = { rgb(134, 100, 66), rgb(176, 138, 76), rgb(108, 132, 100), rgb(112, 130, 142), rgb(140, 86, 66) }
