@@ -80,6 +80,14 @@ function Market.isListed(player: Player, vehicleId: string): boolean
 	return listingOf(player, vehicleId) ~= nil
 end
 
+local function cheapestBike(): number
+	local cheapest = math.huge
+	for _, spec in ipairs(VehicleRoster) do
+		cheapest = math.min(cheapest, Unlocks.price(spec))
+	end
+	return cheapest
+end
+
 local function addLocalSeller()
 	local spec = VehicleRoster[random:NextInteger(1, #VehicleRoster)]
 	local condition = random:NextInteger(45, 98)
@@ -217,10 +225,13 @@ function Market.start(remotes: Instance, deps: { removeSpawned: (Player, string)
 				say(player, false, "You do not own that bike.")
 			elseif listingOf(player, spec.id) then
 				say(player, false, "Take it off the market first.")
+			elseif Progression.ownedCount(player) <= 1 and Progression.rubles(player) + offer < cheapestBike() then
+				say(player, false, "That is your only bike and the dealer's offer would not buy you another. List it for a better price instead.")
 			else
 				deps.removeSpawned(player, spec.id)
 				if Progression.removeBike(player, spec.id) then
 					Progression.pay(player, offer)
+					Progression.saveNow(player)
 					say(player, true, `Sold the {spec.name} to the dealer for {offer} rubles.`)
 				end
 			end
@@ -266,6 +277,10 @@ function Market.start(remotes: Instance, deps: { removeSpawned: (Player, string)
 					restockLater()
 				end
 				publish()
+				Progression.saveNow(player)
+				if seller then
+					Progression.saveNow(seller)
+				end
 				say(player, true, `The {bikeSpec.name} is yours! Pick it from the garage.`)
 			end
 		end

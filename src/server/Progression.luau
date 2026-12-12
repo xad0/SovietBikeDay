@@ -119,6 +119,29 @@ local function save(player: Player)
 	end
 end
 
+-- Saves now instead of waiting for the next autosave: used after trades so a crash cannot undo a sale.
+function Progression.saveNow(player: Player)
+	task.spawn(save, player)
+end
+
+function Progression.ownedCount(player: Player): number
+	local profile = profiles[player]
+	local count = 0
+	if profile then
+		for _, owned in pairs(profile.owned) do
+			if owned == true then
+				count += 1
+			end
+		end
+	end
+	return count
+end
+
+function Progression.rubles(player: Player): number
+	local profile = profiles[player]
+	return if profile then profile.rubles else 0
+end
+
 function Progression.tuning(player: Player, vehicleId: string): Tuning
 	local profile = profiles[player]
 	return if profile then table.clone(profile.vehicles[vehicleId] or {}) else {}

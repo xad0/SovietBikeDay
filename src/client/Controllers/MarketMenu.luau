@@ -150,11 +150,14 @@ function MarketMenu.start()
 			local names: { string } = {}
 			local counts: { [string]: number } = {}
 			local isPlayer: { [string]: boolean } = {}
+			local display: { [string]: string } = {}
 			for _, item in ipairs(all) do
-				local key = item.sellerName :: string
+				-- Players are told apart by user id, so two people with the same display name stay separate
+				local key = if (item.seller :: number) ~= 0 then tostring(item.seller) else "local:" .. (item.sellerName :: string)
 				if not counts[key] then
 					table.insert(names, key)
 					counts[key] = 0
+					display[key] = item.sellerName :: string
 				end
 				counts[key] += 1
 				isPlayer[key] = (item.seller :: number) ~= 0
@@ -163,7 +166,7 @@ function MarketMenu.start()
 				if isPlayer[a] ~= isPlayer[b] then
 					return isPlayer[a]
 				end
-				return a < b
+				return display[a] < display[b]
 			end)
 			if selectedSeller ~= "ALL" and not counts[selectedSeller] then
 				selectedSeller = "ALL"
@@ -181,14 +184,15 @@ function MarketMenu.start()
 			end
 			sellerButton("ALL", `EVERYONE  ({#all})`, 0)
 			for index, key in ipairs(names) do
-				sellerButton(key, `{key}{if isPlayer[key] then "" else "  (local)"}  -  {counts[key]}`, index)
+				sellerButton(key, `{display[key]}{if isPlayer[key] then "" else "  (local)"}  -  {counts[key]}`, index)
 			end
 
 			local shown = 0
 			for _, item in ipairs(all) do
 				local itemSpec = specOf(item.vehicleId)
 				local itemName = if itemSpec then itemSpec.name else item.vehicleId
-				if (selectedSeller == "ALL" or item.sellerName == selectedSeller)
+				local itemKey = if (item.seller :: number) ~= 0 then tostring(item.seller) else "local:" .. (item.sellerName :: string)
+				if (selectedSeller == "ALL" or itemKey == selectedSeller)
 					and (modelFilter == "ANY" or itemName == modelFilter)
 					and item.condition >= CONDITIONS[conditionIndex]
 					and (not maxPrice or item.price <= maxPrice) then

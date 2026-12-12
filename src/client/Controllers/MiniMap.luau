@@ -79,10 +79,12 @@ function MiniMap.start()
 	end
 	landmark("HomePosition", "H", Theme.amber)
 	landmark("ShopPosition", "S", Theme.green)
+	landmark("MarketPosition", "M", Theme.red)
+	landmark("SellSpotPosition", "$", Color3.fromRGB(120, 170, 220))
 	local title = Theme.text({
 		AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 8, 1, -4), Size = UDim2.fromOffset(220, 14), TextSize = 10,
 		TextColor3 = Theme.muted, TextXAlignment = Enum.TextXAlignment.Left, Visible = false, ZIndex = 4,
-		Text = "H home · S parts shop · grid 1 km · N to close",
+		Text = "H home · S parts shop · M bike market · $ sell spot · N to close",
 	}, view)
 
 	local roads: { { frame: Frame, studs: number, width: number } } = {}
