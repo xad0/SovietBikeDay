@@ -119,7 +119,8 @@ function GarageMenu.start(onUpgrade: (any) -> ())
 			Font = Enum.Font.GothamBold, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left,
 		}, card)
 		local top = spec.topSpeeds[#spec.topSpeeds]
-		statBar(card, 50, "Top speed", top / TOP_SPEED_SCALE, string.format("%d km/h · %d gears", top, #spec.topSpeeds))
+		statBar(card, 50, "Top speed", top / TOP_SPEED_SCALE, string.format("%d km/h · %d gears · %s", top, #spec.topSpeeds,
+			if spec.category ~= "Mopeds" or spec.manualClutch then "clutch lever" else "auto clutch"))
 		statBar(card, 80, "Power", spec.powerHp / POWER_SCALE, string.format("%g hp · %d kg", spec.powerHp, spec.massKg))
 		local ride = Theme.button({
 			Position = UDim2.fromOffset(10, 116), Size = UDim2.fromOffset(100, 36),
