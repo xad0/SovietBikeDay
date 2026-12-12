@@ -4,7 +4,7 @@
 1. `I` ignition on. Nothing works without it.
 2. `T` open the fuel tap. A shut tap means the engine cranks but never fires; shutting it while running starves the engine after about 8 seconds.
 3. `C` pull the choke when the engine is cold (below about 45 C). Out on a warm engine it floods; left out while riding it runs rich and loses power.
-4. Neutral, or clutch in (`Shift`) for geared bikes, then `F` to kick the kickstarter (it takes longer when the engine is cold). Mopeds have a centrifugal clutch and need no lever.
+4. Neutral, or clutch in (`Shift`) for geared bikes, then `F` to kick the kickstarter (it takes longer when the engine is cold). Most mopeds have a centrifugal clutch and need no lever. The Ring R-13 and R-22 have a multi-plate clutch with a lever (`Shift`), like the real Riga mopeds, so treat them like a small geared bike.
 
 Ignition and choke reset when you get off; the fuel tap stays as you left it.
 

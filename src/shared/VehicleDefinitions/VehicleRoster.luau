@@ -20,6 +20,7 @@ export type VehicleSpec = {
 	pedals: boolean,
 	chromeFenders: boolean,
 	sidecar: boolean,
+	manualClutch: boolean, -- a moped with a clutch lever (multi-plate) instead of the usual centrifugal clutch
 }
 
 local rgb = Color3.fromRGB
@@ -35,7 +36,7 @@ local function vehicle(
 		id = id, name = name, scale = scale, category = category, paint = paint, trim = trim,
 		topSpeeds = topSpeeds, powerHp = powerHp, massKg = massKg, tank = tank,
 		engine = "single", exhausts = 1, squareLamp = false, pedals = false,
-		chromeFenders = false, sidecar = false,
+		chromeFenders = false, sidecar = false, manualClutch = false,
 	}
 	for key, value in pairs(extra or {}) do
 		spec[key] = value
@@ -47,9 +48,9 @@ local VehicleRoster: { VehicleSpec } = {
 	vehicle("Moped_Delta_50cc", "Delta RMR 24", 1.4, "Mopeds", rgb(132, 47, 42), rgb(91, 35, 33),
 		{ 29, 49, 62 }, 3.5, 58, lightTank),
 	vehicle("Ring_R13", "Ring R-13", 1.28, "Mopeds", rgb(170, 52, 40), rgb(225, 214, 180),
-		{ 24, 40 }, 2.2, 48, mopedTank, { pedals = true }),
+		{ 24, 40 }, 2.2, 48, mopedTank, { pedals = true, manualClutch = true }),
 	vehicle("Ring_R22", "Ring R-22", 1.32, "Mopeds", rgb(58, 112, 104), rgb(220, 207, 169),
-		{ 25, 42 }, 2.4, 52, mopedTank, { pedals = true }),
+		{ 25, 42 }, 2.4, 52, mopedTank, { pedals = true, manualClutch = true }),
 	vehicle("Vierh_V6", "Vierh V-6", 1.38, "Mopeds", rgb(72, 108, 62), rgb(190, 184, 160),
 		{ 27, 50 }, 2.8, 58, mopedTank, { pedals = true, squareLamp = true }),
 	vehicle("Karp_K2", "Karp K-2", 1.4, "Mopeds", rgb(196, 112, 34), rgb(214, 175, 48),

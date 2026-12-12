@@ -940,8 +940,10 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 	local frontWheelBase = frontWheelJoint.C0
 	local rearWheelBase = rearWheelJoint.C0
 	local steerPosition = 0
-	-- Mopeds have a centrifugal clutch and no lever: they never stall at a stop and shift without one.
-	local centrifugal = spec.category == "Mopeds"
+	-- Most mopeds have a centrifugal clutch and no lever: they never stall at a stop and shift without one.
+	-- The Ring R-13 and R-22 are the exception: like the real Riga mopeds they have a multi-plate clutch and a lever.
+	local isMoped = spec.category == "Mopeds"
+	local centrifugal = isMoped and not spec.manualClutch
 	-- Upgrade levels must be declared before anything below reads them.
 	local tuning: { [string]: number } = {}
 	local function readTuning()
@@ -984,11 +986,11 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		end
 	end)
 	-- Tank, spark plug and clutch plates. Small mopeds carry about 4 litres, a sidecar outfit 19.
-	local capacity = if spec.sidecar then 19 elseif centrifugal then 4 else 13
+	local capacity = if spec.sidecar then 19 elseif isMoped then 4 else 13
 	local fuel, plug, clutchWear = capacity, 0, 0
 	-- 6 V battery (starter, lights), chain slack and rear tyre pressure.
 	-- Mopeds had no battery: a flywheel magneto ran the lights, so they only shine while the engine runs.
-	local hasBattery = not centrifugal
+	local hasBattery = not isMoped
 	local battery, chainSlack, tyre = if hasBattery then 80 else 0, 0, 100
 	local chainWarned, punctureWarned, batteryWarned = false, false, false
 	do
