@@ -89,7 +89,9 @@ function SettlementEnvironment.buildVillageLandmarks(parent: Instance)
 	-- 1. Authentic Concrete Bus Stop ("Pamiškės stotelė") near village entrance (R2 WP4 roadside)
 	local stopPos = Vector3.new(-2080, 0, 832) -- clear of the R2 and R11 road beds
 	local groundY = raycastTerrain(stopPos.X, stopPos.Z) or 128.5
-	local stopCFrame = CFrame.new(stopPos.X, groundY, stopPos.Z) * CFrame.Angles(0, math.rad(-15), 0)
+	local stopCFrame = CFrame.new(stopPos.X, groundY, stopPos.Z) * CFrame.Angles(0, math.pi, 0)
+	-- Parallel to the street (R2 runs due east here). The back wall is on the market side and the open
+	-- front, bench and sign face the road, not the Bike Market.
 
 	local stopModel = Instance.new("Model")
 	stopModel.Name = "BusStop_Pamiske"
