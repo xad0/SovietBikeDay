@@ -922,7 +922,9 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 	prompt.Triggered:Connect(function(player)
 		local character = player.Character
 		if seat.Occupant or not character then return end
-		local ownerId = vehicle:GetAttribute("OwnerUserId")
+		-- (This ran in createVehicle, where the bike is called "model": `vehicle` is nil here, so every Mount
+		-- press errored before it could seat anyone.)
+		local ownerId = model:GetAttribute("OwnerUserId")
 		if ownerId ~= nil and ownerId ~= player.UserId then return end
 		local humanoid = character:FindFirstChildOfClass("Humanoid")
 		if not humanoid or humanoid.Health <= 0 then return end
@@ -1891,11 +1893,10 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			wheelieTime = 0
 		end
 		if wheelie > wheelieMaxAngle then
-			-- Looped out: the bike falls back hard, the engine dies and the nose slams down.
+			-- Too far back: the bike drops onto its wheels with a thump. The engine keeps running.
 			wheelie, wheelieVelocity, wheelieTime = 0.9, -2.5, 0
 			diveVelocity -= 1.2
-			drivetrain.stop()
-			notify("Looped out! Past the balance point only the rear brake (S) brings it back. Press F to restart.")
+			notify("Too far back! The bike dropped. Feather the throttle, or use the rear brake (S), to hold the balance point.")
 		end
 		vehicle:SetAttribute("Wheelie", wheelie > 0.1)
 		balance.CFrame = CFrame.fromOrientation(pitch + dive - wheelie, targetYaw, roll)

@@ -17,6 +17,7 @@ Parts are bought in the parts shop by name, each with a preview, and fitted at t
 ## Stalling
 - Stopping in gear without the clutch, or braking in gear with the clutch out, wears the engine (a stall costs 4 health; braking wears it steadily, worse at low revs). Pull the clutch (`Shift`) first.
 - Stopping in gear with the clutch out kills a manual engine.
+- Going too far back on a wheelie drops the bike but does not kill the engine.
 - Wheelies are exempt: dabbing the rear brake to lower the nose does not stall or wear the engine, and a scrape or hard landing on one wheel is not counted as a crash unless it is a real wall.
 - Hitting something at speed kills the engine if it was connected to the wheel (or the hit is hard), and wears engine health. A violent hit throws the rider off.
 
