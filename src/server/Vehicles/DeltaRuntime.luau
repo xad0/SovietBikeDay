@@ -1819,17 +1819,13 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		-- Lean angle that balances the cornering force: tan(lean) = lateral acceleration / g.
 		local leanTurn = askedTurn
 		local targetRoll = if spec.sidecar then 0 elseif standDown then math.rad(-12) else math.clamp(math.atan(speed * metersPerStud * leanTurn / 9.81), -math.rad(48), math.rad(48))
-		-- A critically damped spring: the lean eases in and out as one smooth curve, with no overshoot,
-		-- instead of switching on and off with the keys.
-		-- The lean follows mostly what the rider is asking for, through the spring below, so the bike heels over
-		-- with the steering (about a quarter of a second) instead of trailing behind the turn.
-		local leanFrequency = 30
-		-- Exact step of a critically damped spring, stable at any frame time (a slow server frame cannot make it explode).
-		local decay = math.exp(-leanFrequency * deltaTime)
-		local offset = roll - targetRoll
-		local carry = rollVelocity + leanFrequency * offset
-		roll = targetRoll + (offset + carry * deltaTime) * decay
-		rollVelocity = (rollVelocity - leanFrequency * carry * deltaTime) * decay
+		-- The lean starts the moment the steering does (full speed from the first frame) and then eases smoothly
+		-- into place, so it never snaps at the end. This is a first-order approach: unlike a spring it has no slow
+		-- start, and unlike a plain follow it has no hard stop. Exact for any frame time.
+		local leanRate = 11
+		local previousRoll = roll
+		roll = targetRoll + (roll - targetRoll) * math.exp(-leanRate * deltaTime)
+		rollVelocity = (roll - previousRoll) / math.max(deltaTime, 1e-3)
 		-- Loose ground throws dust (mud when wet) behind the rear wheel; wet tarmac throws fine spray at speed.
 		local wetness = (Workspace:GetAttribute("Wetness") :: number?) or 0
 		local loose = rearMaterial == Enum.Material.Ground or rearMaterial == Enum.Material.Grass or rearMaterial == Enum.Material.Mud
