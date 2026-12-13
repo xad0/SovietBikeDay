@@ -1899,6 +1899,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			notify("Too far back! The bike dropped. Feather the throttle, or use the rear brake (S), to hold the balance point.")
 		end
 		vehicle:SetAttribute("Wheelie", wheelie > 0.1)
+		vehicle:SetAttribute("WheelieAngle", math.floor(wheelie * 50) / 50) -- 2% steps: the HUD gauge, without flooding the network
 		balance.CFrame = CFrame.fromOrientation(pitch + dive - wheelie, targetYaw, roll)
 
 		local newForward = Vector3.new(math.sin(targetYaw), 0, math.cos(targetYaw))

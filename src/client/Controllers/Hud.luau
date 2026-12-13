@@ -199,6 +199,30 @@ function Hud.create()
 		}, keys)
 	end
 
+	-- Wheelie balance gauge: appears while the nose is up. Keep the marker in the green band; the amber band is
+	-- falling back (ease the throttle or dab the rear brake) and the red band is past the point of no return.
+	local GAUGE_HEIGHT, GAUGE_MAX = 150, 1.15
+	local gauge = Theme.panelFrame({
+		Name = "WheelieGauge", Visible = false, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 24, 0.5, 0),
+		Size = UDim2.fromOffset(44, GAUGE_HEIGHT + 34), BackgroundTransparency = 0.15,
+	}, gui)
+	Theme.text({ Position = UDim2.fromOffset(0, 4), Size = UDim2.fromOffset(44, 14), TextSize = 10, Font = Enum.Font.GothamBold, Text = "WHEELIE" }, gauge)
+	local track = Theme.make("Frame", {
+		Position = UDim2.fromOffset(14, 24), Size = UDim2.fromOffset(16, GAUGE_HEIGHT), BackgroundColor3 = Theme.raised, BorderSizePixel = 0,
+	}, gauge)
+	for _, zone in ipairs({
+		{ 0.30, 0.57, Theme.green }, { 0.57, 0.72, Theme.amber }, { 0.72, GAUGE_MAX, Theme.red },
+	}) do
+		Theme.make("Frame", {
+			AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1 - zone[1] / GAUGE_MAX),
+			Size = UDim2.fromScale(1, (zone[2] - zone[1]) / GAUGE_MAX), BackgroundColor3 = zone[3], BackgroundTransparency = 0.45, BorderSizePixel = 0,
+		}, track)
+	end
+	local marker = Theme.make("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 1), Size = UDim2.new(1, 10, 0, 4),
+		BackgroundColor3 = Color3.fromRGB(245, 245, 235), BorderSizePixel = 0, ZIndex = 3,
+	}, track)
+
 	-- Short messages from the vehicle: stalls, bump starts, air time bonuses.
 	local notice = Theme.panelFrame({
 		Name = "Notice", Visible = false, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 22),
@@ -229,6 +253,7 @@ function Hud.create()
 		vehicle = model
 		shown = 0
 		cluster.Visible = model ~= nil
+		gauge.Visible = false
 		showKeys()
 		nameText.Text = if model then model.Name else ""
 		-- Messages from before this ride are not replayed.
@@ -334,6 +359,12 @@ function Hud.create()
 			noticeUntil = os.clock() + 4
 		end
 		notice.Visible = os.clock() < noticeUntil
+
+		local wheelieAngle = (model:GetAttribute("WheelieAngle") or 0) :: number
+		gauge.Visible = wheelieAngle > 0.03
+		if gauge.Visible then
+			marker.Position = UDim2.fromScale(0.5, 1 - math.clamp(wheelieAngle / GAUGE_MAX, 0, 1))
+		end
 
 		local redline = (model:GetAttribute("Redline") or 6200) :: number
 		local lit = math.floor(rpm / redline * SEGMENTS + 0.5)
