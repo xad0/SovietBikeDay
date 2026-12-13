@@ -209,16 +209,16 @@ RunService.RenderStepped:Connect(function(deltaTime)
 	end
 	-- The bars move towards the target instead of jumping to it: a short tap is a small correction,
 	-- holding the key is full lock in about a tenth of a second, and it is slower to turn in at speed.
-	local ramp = if target == 0 or target * steer < 0 then 10 else 9 - 3 * math.clamp(seatSpeed / 70, 0, 1)
+	local ramp = 45
 	local stepSize = ramp * deltaTime
 	steer = if steer < target then math.min(steer + stepSize, target) else math.max(steer - stepSize, target)
-	steer = math.floor(steer * 20 + 0.5) / 20 -- 20 steps each way keeps the network traffic small
+	steer = math.floor(steer * 40 + 0.5) / 40 -- 40 steps each way keeps the network traffic small
 	local joint = steeringJoint
 	if joint and joint.Parent then
 		-- Same speed fade as the server, so the prediction and the real handlebars agree.
 		local lock = 1 - 0.4 * math.clamp(seatSpeed / 70, 0, 1)
 		local wanted = steer * lock
-		local rate = if steer == 0 or wanted * visualSteer < 0 then 12 else 9
+		local rate = 45
 		visualSteer += (wanted - visualSteer) * (1 - math.exp(-rate * deltaTime))
 		joint.C0 = steeringBase * CFrame.Angles(0, -math.rad(visualSteer * MAX_STEER_DEGREES), 0)
 	end
@@ -226,7 +226,7 @@ RunService.RenderStepped:Connect(function(deltaTime)
 	-- and repeat every 0.1 s so the server knows the keys are still held.
 	local now = os.clock()
 	if throttle ~= sentThrottle or steer ~= sentSteer or clutch ~= sentClutch or wheelie ~= sentWheelie or now >= nextSend then
-		if now - lastSentAt >= 1 / 45 then
+		if now - lastSentAt >= 1 / 90 then
 			lastSentAt = now
 			nextSend = now + 0.1
 			sentThrottle, sentSteer, sentClutch, sentWheelie = throttle, steer, clutch, wheelie

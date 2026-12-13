@@ -15,6 +15,7 @@ local MIN_SECONDS = 3
 local MAX_SECONDS = 60 -- never trap anyone behind this screen
 
 local TIPS = {
+	"Walk up to your bike and hold F to get back on it.",
 	"Starting a bike: ignition (I), fuel tap (T), choke when cold (C), then kick it over with F.",
 	"Pull the clutch (Shift) before you stop. Stalling in gear wears the engine.",
 	"Braking in gear with the clutch out wears the engine too. Clutch in first.",

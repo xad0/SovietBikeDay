@@ -68,10 +68,10 @@ local metersPerStud = 0.28
 local reverseSpeedLimit = 5
 local throttleResponse = 5 -- how fast the twist grip opens, in full turns per second
 local maxSteerDegrees = 28
-local steerResponse = 13 -- how fast the handlebars move towards the rider's input, in full locks per second
-local steerReturn = 11 -- and how fast they come back to centre when the rider lets go or reverses
+local steerResponse = 48 -- how fast the handlebars move towards the rider's input, in full locks per second
+local steerReturn = 48 -- and how fast they come back to centre when the rider lets go or reverses
 local steerSpeedFade = 0.4 -- how much of the lock is lost by the time the bike is at full speed (fast bikes twitch otherwise)
-local yawSmoothing = 16 -- how quickly the turn rate follows the handlebars; removes the stepped feel of a held key
+local yawSmoothing = 55 -- how quickly the turn rate follows the handlebars; removes the stepped feel of a held key
 -- Wheelies: hold X with the throttle open, clutch out, in gear. The balance point is about 40 degrees.
 local wheelieMaxAngle = 1.15 -- past this the bike loops out
 local wheelieGravity = 6.2 -- pulls the front back down, per radian
@@ -895,7 +895,10 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 	prompt.Name = "MountVehicle"
 	prompt.ActionText = "Mount"
 	prompt.ObjectText = spec.name
-	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	-- Its own key, always shown: the parts shop, workbench, market and fuel pump all use E, and Roblox shows only the
+	-- nearest prompt per key, so a bike parked beside one of them could not be mounted with E.
+	prompt.KeyboardKeyCode = Enum.KeyCode.F
+	prompt.Exclusivity = Enum.ProximityPromptExclusivity.AlwaysShow
 	prompt.HoldDuration = 0.2
 	prompt.MaxActivationDistance = 12
 	prompt.RequiresLineOfSight = false
@@ -1106,6 +1109,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 	local yawRateNow = 0
 	local wheelie, wheelieVelocity = 0, 0
 	local wheelieTime = 0
+	local wheelieGraceUntil = 0 -- while the nose is up (and a moment after) a scrape or landing is not a crash
 	-- Strong, light bikes lift easily; a 50cc moped can only pop its front wheel a little.
 	local wheelieEase = math.clamp((spec.powerHp / spec.massKg) / 0.15, 0.3, 1.25)
 	local wheelAngle = 0
@@ -1311,7 +1315,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			end
 		elseif action == "input" and typeof(value) == "table" then
 			local now = os.clock()
-			if now - (lastCommand[player] or 0) < 1 / 60 then return end
+			if now - (lastCommand[player] or 0) < 1 / 100 then return end
 			lastCommand[player] = now
 			input.throttle = readAxis(value.throttle)
 			input.steer = readAxis(value.steer)
@@ -1485,20 +1489,23 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		end
 		local reversing = input.throttle < 0 and speed <= 0.5
 		throttleOpen = approach(throttleOpen, if braking then 0 else math.max(input.throttle, 0), throttleResponse * deltaTime)
-		local clutchPulled = input.clutch or reversing or os.clock() < shiftUntil
+		-- Dabbing the rear brake to bring the nose down must not drag the engine to a stall.
+		local clutchPulled = input.clutch or reversing or os.clock() < shiftUntil or (wheelie > 0.05 and braking)
 
 		-- Hitting something: the script pushed the bike along at commandedSpeed, but a wall, a pole or a
 		-- building took the speed away. How much was lost is how hard the bike hit.
 		if occupant and commandedSpeed > 8 and os.clock() - lastCrashAt > 0.6 and os.clock() - spawnedAt > 2 then
 			local along = velocity:Dot(commandedForward)
 			local lost = commandedSpeed - along
-			if lost > math.max(7, commandedSpeed * 0.4) then
+			-- On one wheel the tail can touch the ground and the nose lands hard: only a real wall counts then.
+			local inWheelie = os.clock() < wheelieGraceUntil
+			if lost > (if inWheelie then math.max(18, commandedSpeed * 0.65) else math.max(7, commandedSpeed * 0.4)) then
 				lastCrashAt = os.clock()
 				wheelie, wheelieVelocity, wheelieTime = 0, 0, 0
 				throttleOpen = 0
 				diveVelocity -= math.clamp(lost / 25, 0.2, 1.4)
 				-- The engine only dies if it was connected to the wheel (or the hit was brutal).
-				if drivetrain.isRunning() and (lost > 30 or (gear ~= 0 and not input.clutch)) then
+				if drivetrain.isRunning() and (lost > 30 or (not inWheelie and gear ~= 0 and not input.clutch)) then
 					stallReason = "Crashed! The impact killed the engine. Pull the clutch (Shift) and press F to restart."
 					drivetrain.stop()
 				else
@@ -1528,7 +1535,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		end
 		-- A manual engine cannot idle with the gearbox connected to a motionless wheel: it dies, either
 		-- as you roll to a stop in gear (and that hurts it), or a moment after the clutch is let out at rest.
-		local inGearStopped = occupant ~= nil and drivetrain.isRunning() and not centrifugal and not automatic and gear >= 1
+		local inGearStopped = occupant ~= nil and wheelie < 0.05 and drivetrain.isRunning() and not centrifugal and not automatic and gear >= 1
 			and not input.clutch and os.clock() >= shiftUntil and speed > -0.5 and speed < 1.2 and input.throttle < 0.1
 		standstillTime = if inGearStopped then standstillTime + deltaTime else 0
 		if inGearStopped and (rolledAbove or standstillTime > 0.3) then
@@ -1808,13 +1815,13 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		-- The bike faces +Z, so a right turn is a negative rotation about +Y.
 		targetYaw -= turnRate * deltaTime
 		-- Lean angle that balances the cornering force: tan(lean) = lateral acceleration / g.
-		local leanTurn = askedTurn * 0.75 + turnRate * 0.25
+		local leanTurn = askedTurn
 		local targetRoll = if spec.sidecar then 0 elseif standDown then math.rad(-12) else math.clamp(math.atan(speed * metersPerStud * leanTurn / 9.81), -math.rad(48), math.rad(48))
 		-- A critically damped spring: the lean eases in and out as one smooth curve, with no overshoot,
 		-- instead of switching on and off with the keys.
 		-- The lean follows mostly what the rider is asking for, through the spring below, so the bike heels over
 		-- with the steering (about a quarter of a second) instead of trailing behind the turn.
-		local leanFrequency = 10
+		local leanFrequency = 30
 		-- Exact step of a critically damped spring, stable at any frame time (a slow server frame cannot make it explode).
 		local decay = math.exp(-leanFrequency * deltaTime)
 		local offset = roll - targetRoll
@@ -1866,6 +1873,9 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			if wheelie == 0 then
 				wheelieVelocity = math.max(wheelieVelocity, 0)
 			end
+		end
+		if wheelie > 0.05 then
+			wheelieGraceUntil = os.clock() + 0.8
 		end
 		if wheelie > 0.12 then
 			wheelieTime += deltaTime
@@ -1960,7 +1970,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 				wear += 0.5 * harsh * harsh
 			end
 			-- Braking in gear with the clutch out drags the engine down: the lower the revs, the worse it is.
-			if input.throttle < -0.1 and gear >= 1 and not centrifugal and not automatic and not input.clutch and math.abs(speed) > 1.2 then
+			if input.throttle < -0.1 and gear >= 1 and not centrifugal and not automatic and not input.clutch and math.abs(speed) > 1.2 and wheelie < 0.05 then
 				wear += 0.6 + 1.2 * math.clamp((0.4 - revs) / 0.4, 0, 1)
 			end
 			if revs > 1.0 and throttleOpen > 0.8 then

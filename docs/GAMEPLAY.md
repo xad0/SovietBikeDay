@@ -1,6 +1,7 @@
 # Gameplay notes
 
 ## Starting a bike
+- Walk up to your bike and hold `F` to mount it (it has its own key and is always shown, so a nearby shop or pump prompt cannot hide it).
 1. `I` ignition on. Nothing works without it.
 2. `T` open the fuel tap. A shut tap means the engine cranks but never fires; shutting it while running starves the engine after about 8 seconds.
 3. `C` pull the choke when the engine is cold (below about 45 C). Out on a warm engine it floods; left out while riding it runs rich and loses power.
@@ -16,6 +17,7 @@ Parts are bought in the parts shop by name, each with a preview, and fitted at t
 ## Stalling
 - Stopping in gear without the clutch, or braking in gear with the clutch out, wears the engine (a stall costs 4 health; braking wears it steadily, worse at low revs). Pull the clutch (`Shift`) first.
 - Stopping in gear with the clutch out kills a manual engine.
+- Wheelies are exempt: dabbing the rear brake to lower the nose does not stall or wear the engine, and a scrape or hard landing on one wheel is not counted as a crash unless it is a real wall.
 - Hitting something at speed kills the engine if it was connected to the wheel (or the hit is hard), and wears engine health. A violent hit throws the rider off.
 
 ## Parts
