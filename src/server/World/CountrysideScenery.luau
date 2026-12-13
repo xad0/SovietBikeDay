@@ -1199,6 +1199,11 @@ local function atmosphere()
 end
 
 function CountrysideScenery.build()
+	-- The loading screen's bar follows this (0 to 1) so it shows real progress, not a guess.
+	local function stage(fraction: number)
+		Workspace:SetAttribute("WorldProgress", fraction)
+	end
+	stage(0)
 	-- High-resolution mesh trees, if the mesh API is switched on; otherwise the parts-built trees are used.
 	local meshOk, meshFailure = pcall(function()
 		require(script.Parent.TreeMeshes).prepare()
@@ -1217,6 +1222,7 @@ function CountrysideScenery.build()
 	atmosphere()
 	sampleRoads()
 	resetOccupied()
+	stage(0.08)
 
 	-- Pamiškė village: the busiest area, closest to spawn
 	place("R2", 4, 0.5, 1, 40, 42, function(cf) panelBlock(folder, cf, 5, "PanelBlockA") end)
@@ -1231,12 +1237,14 @@ function CountrysideScenery.build()
 	place("R2", 1, 0.6, 1, 14, 6, function(cf) cross(folder, cf) end)
 	place("R2", 3, 0.1, -1, 8, 8, function(cf) roadSign(folder, cf, "PAMISKE") end)
 
+	stage(0.16)
 	-- Garage cooperative
 	for _, spot in ipairs({ { 2, 0.5, 1 }, { 3, 0.5, -1 }, { 4, 0.5, 1 } }) do
 		place("R3", spot[1], spot[2], spot[3], 24, 36, function(cf) garageRow(folder, cf, 6) end)
 	end
 	place("R3", 2, 0.2, -1, 8, 8, function(cf) roadSign(folder, cf, "GARAGE COOPERATIVE") end)
 
+	stage(0.2)
 	-- Regional road, collective farm and landmarks
 	place("R1", 4, 0.5, 1, 28, 26, function(cf) petrolStation(folder, cf) end)
 	place("R5", 2, 0.5, -1, 45, 52, function(cf) cowshed(folder, cf) end)
@@ -1249,6 +1257,7 @@ function CountrysideScenery.build()
 		place(roadId, 2 + index % 3, 0.7, if index % 2 == 0 then 1 else -1, 10, 6, function(cf) cross(folder, cf) end)
 	end
 
+	stage(0.26)
 	-- Parked and forgotten vehicles
 	local paints = { rgb(150, 54, 44), rgb(206, 196, 164), rgb(72, 104, 128), rgb(106, 128, 92), OCHRE }
 	local parking = { { "R2", 5, 0.8 }, { "R2", 2, 0.2 }, { "R3", 3, 0.2 }, { "R6", 2, 0.5 }, { "R12", 2, 0.6 }, { "R7", 3, 0.5 } }
@@ -1259,6 +1268,7 @@ function CountrysideScenery.build()
 		place(spot[1], spot[2], 0.4, 1, 16, 9, function(cf) tractor(folder, cf) end)
 	end
 
+	stage(0.32)
 	-- Soviet roadside life: farm fuel depots, water pumps, phone booths, billboards, memorials and more
 	for _, spot in ipairs({ { "R5", 2, 0.75, 1 }, { "R10", 2, 0.7, -1 }, { "R12", 2, 0.65, 1 }, { "R2", 8, 0.8, 1 }, { "R7", 4, 0.4, -1 }, { "R13", 3, 0.5, -1 } }) do
 		place(spot[1], spot[2], spot[3], spot[4], 18, 14, function(cf) fuelDepot(folder, cf) end)
@@ -1284,6 +1294,7 @@ function CountrysideScenery.build()
 		place(spot[1], spot[2], 0.55, if index % 2 == 0 then 1 else -1, 22, 6, function(cf) outhouse(folder, cf) end)
 	end
 
+	stage(0.4)
 	-- Moped jumps beside the quieter lanes
 	for index, spot in ipairs({ { "R3", 1 }, { "R4", 2 }, { "R9", 2 }, { "R14", 3 }, { "R8", 2 } }) do
 		place(spot[1], spot[2], 0.5, 1, 40, 28, function(cf)
@@ -1291,6 +1302,7 @@ function CountrysideScenery.build()
 		end)
 	end
 
+	stage(0.44)
 	-- More village: church, school, flats and shops
 	place("R11", 2, 0.5, 1, 50, 44, function(cf) church(folder, cf) end)
 	place("R11", 3, 0.5, -1, 30, 28, function(cf) shopfront(folder, cf, "PAMISKE SCHOOL", 52, WHITE_BRICK, "School") end)
@@ -1299,6 +1311,7 @@ function CountrysideScenery.build()
 	place("R7", 3, 0.5, 1, 24, 18, function(cf) shopfront(folder, cf, "SHOP", 26, MINT, "NorthShop") end)
 	place("R12", 2, 0.3, -1, 45, 52, function(cf) cowshed(folder, cf) end)
 
+	stage(0.5)
 	upgrades(folder)
 	TownExpansion.build(folder, {
 		part = part, post = post, ball = ball, gable = gable, sign = sign, model = model,
@@ -1307,10 +1320,15 @@ function CountrysideScenery.build()
 			table.insert(occupied, { x = x, z = z, radius = radius })
 		end,
 	})
+	stage(0.58)
 	local homes = homesteads(folder) + hamlets(folder)
+	stage(0.74)
 	hayFields(folder)
+	stage(0.78)
 	local trees = forests(folder) + woods(folder)
+	stage(0.96)
 	verges(folder)
+	stage(1)
 	print(string.format("[Scenery] Countryside built with %d homesteads and %d trees.", homes, trees))
 end
 

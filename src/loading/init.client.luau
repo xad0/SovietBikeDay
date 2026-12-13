@@ -319,7 +319,12 @@ setProgress(0.25, "Building the countryside...")
 -- While waiting, creep forward so the bar looks alive without lying about being finished.
 task.spawn(function()
 	while running and Workspace:GetAttribute("WorldReady") ~= true do
-		setProgress(math.min(0.65, progress + 0.004))
+		local built = Workspace:GetAttribute("WorldProgress")
+		if typeof(built) == "number" then
+			setProgress(0.25 + 0.45 * built) -- the server's real progress
+		else
+			setProgress(math.min(0.65, progress + 0.004))
+		end
 		task.wait(0.2)
 	end
 end)

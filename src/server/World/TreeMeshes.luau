@@ -308,14 +308,32 @@ function TreeMeshes.prepare(): boolean
 	if ready then
 		return true
 	end
-	local ok, failure = pcall(function()
-		for kind in pairs(KINDS) do
-			prototypes[kind] = {}
-			for variant = 1, VARIANTS do
-				table.insert(prototypes[kind], make(kind, variant))
-			end
+	-- Every prototype builds on its own thread (each ends in a yielding CreateMeshPartAsync), so the twelve
+	-- meshes are made side by side instead of one after another.
+	local ok, failure = true, nil
+	local pending = 0
+	for kind in pairs(KINDS) do
+		prototypes[kind] = {}
+		for variant = 1, VARIANTS do
+			pending += 1
+			task.spawn(function()
+				local built, result = pcall(make, kind, variant)
+				if built then
+					table.insert(prototypes[kind], result)
+				elseif ok then
+					ok, failure = false, result
+				end
+				pending -= 1
+			end)
 		end
-	end)
+	end
+	local deadline = os.clock() + 30
+	while pending > 0 and os.clock() < deadline do
+		task.wait()
+	end
+	if pending > 0 and ok then
+		ok, failure = false, "timed out building the meshes"
+	end
 	if not ok then
 		warn("[TreeMeshes] Mesh trees are off (" .. tostring(failure) .. "). Enable 'Allow Mesh / Image APIs' in Game Settings > Security. Using parts-built trees.")
 		table.clear(prototypes)
