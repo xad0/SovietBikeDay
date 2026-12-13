@@ -45,3 +45,6 @@ A loading screen with tips covers the game until the world is built, your charac
 
 ## If something breaks
 Extras (market, fitted-part models, bike switches, day cycle, weather, sounds, settings, villagers) start in protected calls. If one fails, the rest of the game still runs and the Output window shows a warning that names it.
+
+## High-resolution trees
+Trees beside the roads are real meshes built at start-up (bumpy bark, root flare, tapering branches, lumpy foliage, drooping spruce tiers). This needs **Allow Mesh / Image APIs** switched on: in Studio under Game Settings > Security, and for a published game in the Creator Dashboard under Settings. If it is off, the Output window says so and the parts-built trees are used instead.
