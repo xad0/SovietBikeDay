@@ -176,7 +176,7 @@ function Hud.create()
 	-- ===== Controls card (H to hide or show) =====
 	local keys = Theme.panelFrame({
 		Name = "Controls", AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 18, 1, -18),
-		Size = UDim2.fromOffset(212, 336), BackgroundTransparency = 0.08, Visible = false,
+		Size = UDim2.fromOffset(212, 360), BackgroundTransparency = 0.08, Visible = false,
 	}, gui)
 	Theme.fitScale(keys, 900, 560)
 	Theme.text({
@@ -187,7 +187,7 @@ function Hud.create()
 		{ "I", "Ignition on / off" }, { "T", "Fuel tap open / shut" }, { "C", "Choke (cold starts)" },
 		{ "F", "Kickstart / stop engine" }, { "W  S", "Throttle / brake" }, { "A  D", "Steer" },
 		{ "Shift", "Clutch (hold)" }, { "E  Q", "Gear up / down (with clutch)" },
-		{ "G", "Automatic gears" }, { "X", "Wheelie (hold, with throttle)" }, { "B", "Kickstand" }, { "P", "Clean spark plug (engine off)" }, { "Space", "Get off" },
+		{ "G", "Automatic gears" }, { "X", "Wheelie (hold, with throttle)" }, { "B", "Kickstand" }, { "P", "Clean spark plug (engine off)" }, { "L", "Number plate off / on (stopped)" }, { "Space", "Get off" },
 	}
 	for index, entry in ipairs(lines) do
 		local y = 30 + (index - 1) * 22

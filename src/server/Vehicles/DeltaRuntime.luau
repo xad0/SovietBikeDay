@@ -1285,6 +1285,25 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 				beginStart(true)
 			end
 			vehicle:SetAttribute("EngineRunning", drivetrain.isRunning())
+		elseif action == "plate" then
+			if os.clock() - lastStandAt < 0.3 then return end
+			lastStandAt = os.clock()
+			if (vehicle:GetAttribute("SpeedKmh") or 0) > 4 then
+				notify("Stop the bike to fit or remove the number plate.")
+			else
+				local on = vehicle:GetAttribute("PlateOn") == false -- the new state: it was off, so it goes back on
+				vehicle:SetAttribute("PlateOn", on)
+				local face = vehicle:FindFirstChild("PlateFace", true)
+				if face and face:IsA("BasePart") then
+					face.Transparency = if on then 0 else 1
+					for _, gui in ipairs(face:GetChildren()) do
+						if gui:IsA("SurfaceGui") then
+							gui.Enabled = on
+						end
+					end
+				end
+				notify(if on then "Number plate fitted." else "Number plate removed. The Militsiya cannot read it now, but riding without one is an offence.")
+			end
 		elseif action == "plug" then
 			if os.clock() - lastStandAt < 0.3 then return end
 			lastStandAt = os.clock()

@@ -3,6 +3,8 @@
 -- within sight of it, its beacons start flashing and it gives chase at CAR_KMH.
 --   * Caught (it stays on your tail): a fine that grows with every offence.
 --   * Escaped (you outrun it): you are not stopped, but it has your plate, and the fine for fleeing is double.
+--   * No plate (taken off with L while stopped): a patrol that sees you riding without one chases too. It cannot
+--     read a plate it does not have, so outrunning it is free, but being caught costs half as much again.
 -- Strikes are forgotten after a few quiet minutes. Parked cars are scenery; the watching is one server loop
 -- (every half second) and only a car that is chasing runs per-frame code.
 
@@ -13,6 +15,7 @@ local Militsiya = {}
 
 local rgb = Color3.fromRGB
 local SIGHT_STUDS = 170 -- how far an officer can see a wheelie
+local PLATE_SIGHT_STUDS = 70 -- a missing number plate is only noticed this close
 local WATCH_SECONDS = 1.2 -- a wheelie must last this long before it is noticed
 local COOLDOWN_SECONDS = 20 -- after a chase ends, no new one for this long
 local FORGIVE_SECONDS = 300 -- quiet time that clears your record
@@ -255,18 +258,28 @@ function Militsiya.start()
 		state[player] = nil
 	end)
 
-	local function sentence(player, record, bike, outcome)
+	local function sentence(player, record, bike, outcome, reason)
 		local caught = outcome == "caught"
+		local plateless = bike ~= nil and bike.Parent ~= nil and bike:GetAttribute("PlateOn") == false
+		local offence = if reason == "plate" then "riding without a number plate" else "a wheelie on the public road"
 		local fine = math.min(FINE_FIRST + FINE_STEP * (record.strikes - 1), FINE_MAX)
-		if not caught then
-			fine = math.floor(fine * FLEE_FACTOR)
+		if caught and plateless then
+			fine = math.floor(fine * 1.5)
+		elseif not caught then
+			fine = if plateless then 0 else math.floor(fine * FLEE_FACTOR)
+		end
+		if fine == 0 then
+			if bike and bike.Parent then
+				tell(bike, "Militsiya: you got away, and with no plate on the bike they could not read it. No fine this time.")
+			end
+			return
 		end
 		local paid = math.min(fine, Progression.rubles(player))
 		local charged = paid > 0 and Progression.spend(player, paid)
 		local text
 		if caught then
-			text = if charged then string.format("Militsiya: pulled over! Fined %d rubles for a wheelie on the public road (offence %d).", paid, record.strikes)
-				else "Militsiya: pulled over for a wheelie, but you have no money to fine. Final warning!"
+			text = if charged then string.format("Militsiya: pulled over! Fined %d rubles for %s (offence %d).", paid, offence, record.strikes)
+				else string.format("Militsiya: pulled over for %s, but you have no money to fine. Final warning!", offence)
 		else
 			text = if charged then string.format("Militsiya: you got away, but they took your plate: fined %d rubles for fleeing (offence %d).", paid, record.strikes)
 				else "Militsiya: you got away, but they took your plate. You had no money to fine, so it goes on your record."
@@ -308,8 +321,16 @@ function Militsiya.start()
 				if record.strikes > 0 and not record.chased and now - record.lastOffence > FORGIVE_SECONDS then
 					record.strikes = 0
 				end
-				local nearest, nearestDistance = nil, SIGHT_STUDS
-				if bike and not record.chased and bike:GetAttribute("Wheelie") == true and seat then
+				local reason = nil
+				if bike and not record.chased then
+					if bike:GetAttribute("Wheelie") == true then
+						reason = "wheelie"
+					elseif bike:GetAttribute("PlateOn") == false and ((bike:GetAttribute("SpeedKmh") or 0) :: number) > 8 then
+						reason = "plate"
+					end
+				end
+				local nearest, nearestDistance = nil, if reason == "plate" then PLATE_SIGHT_STUDS else SIGHT_STUDS
+				if reason and seat then
 					for _, patrol in ipairs(patrols) do
 						local distance = (patrol.position - seat.Position).Magnitude
 						if not patrol.busy and distance < nearestDistance then
@@ -326,7 +347,8 @@ function Militsiya.start()
 						record.lastOffence = now
 						record.since = nil
 						record.chased = true
-						tell(bike, "Militsiya: \"Stop! Pull over!\" The patrol car is after you. Outrun it, or take the fine.")
+						tell(bike, if reason == "plate" then "Militsiya: \"Where is your number plate? Pull over!\" The patrol car is after you."
+							else "Militsiya: \"Stop! Pull over!\" The patrol car is after you. Outrun it, or take the fine.")
 						task.spawn(function()
 							local ok, outcome = pcall(chase, nearest, player)
 							record.chased = false
@@ -337,7 +359,7 @@ function Militsiya.start()
 								nearest.busy = false
 								nearest.flashUntil = 0
 							elseif outcome ~= "gone" then
-								sentence(player, record, bike, outcome)
+								sentence(player, record, bike, outcome, reason)
 							end
 						end)
 					end
