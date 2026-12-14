@@ -187,6 +187,7 @@ local terrainMaterials: { [string]: { surface: Enum.Material, shoulder: Enum.Mat
     regional_asphalt = { surface = Enum.Material.Asphalt, shoulder = Enum.Material.Ground },
     village_asphalt = { surface = Enum.Material.Asphalt, shoulder = Enum.Material.Ground },
     service_asphalt = { surface = Enum.Material.Pavement, shoulder = Enum.Material.Ground },
+    highway = { surface = Enum.Material.Asphalt, shoulder = Enum.Material.Pavement },
     gravel = { surface = Enum.Material.Ground, shoulder = Enum.Material.Mud },
 }
 
@@ -273,7 +274,17 @@ function RoadGenerator.carveIntoTerrain(): Folder
             -- Tiny height steps between roads stop the ribbons flickering at junctions.
             local lift = 0.2 + (string.byte(id, -1) % 5) * 0.012
             ribbon("Surface", Vector3.new(road.width, 0.2, length + 0.6), frame * CFrame.new(0, lift, 0), profile.color, profile.material)
-            if road.class ~= "gravel" then
+            if road.class == "highway" then
+                -- Dual carriageway: a solid yellow line each side of the median, dashed white lane lines, solid white edges
+                ribbon("MedianStrip", Vector3.new(4, 0.05, length + 0.6), frame * CFrame.new(0, lift + 0.11, 0), Color3.fromRGB(96, 100, 92), Enum.Material.Concrete)
+                for _, side in ipairs({ -1, 1 }) do
+                    ribbon("MedianLine", Vector3.new(0.35, 0.05, length + 0.6), frame * CFrame.new(side * 2.6, lift + 0.12, 0), Color3.fromRGB(226, 190, 60), Enum.Material.SmoothPlastic)
+                    ribbon("EdgeLine", Vector3.new(0.4, 0.05, length + 0.6), frame * CFrame.new(side * (road.width / 2 - 0.7), lift + 0.12, 0), Color3.fromRGB(230, 228, 218), Enum.Material.SmoothPlastic)
+                    if index % 2 == 0 then
+                        ribbon("LaneLine", Vector3.new(0.4, 0.05, length * 0.55), frame * CFrame.new(side * road.width * 0.27, lift + 0.12, 0), Color3.fromRGB(230, 228, 218), Enum.Material.SmoothPlastic)
+                    end
+                end
+            elseif road.class ~= "gravel" then
                 if index % 2 == 0 then
                     ribbon("CentreLine", Vector3.new(0.45, 0.05, length * 0.7), frame * CFrame.new(0, lift + 0.11, 0), Color3.fromRGB(222, 216, 194), Enum.Material.SmoothPlastic)
                 end

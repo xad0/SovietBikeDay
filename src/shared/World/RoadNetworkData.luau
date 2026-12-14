@@ -55,6 +55,15 @@ local ROAD_CLASSES: { [string]: RoadClassProfile } = {
         color = Color3.fromRGB(90, 87, 82),
         shoulderColor = Color3.fromRGB(100, 94, 82),
     },
+    highway = {
+        camberDropStuds = 0.2,
+        shoulderWidthStuds = 6.0,
+        shoulderDropStuds = 0.3,
+        material = Enum.Material.Asphalt,
+        shoulderMaterial = Enum.Material.Pavement,
+        color = Color3.fromRGB(50, 50, 52),
+        shoulderColor = Color3.fromRGB(120, 118, 112),
+    },
     gravel = {
         camberDropStuds = 0.15,
         shoulderWidthStuds = 1.0,
@@ -293,6 +302,39 @@ local ROADS: { [string]: RoadDefinition } = {
             Vector3.new(3220.0, 119.456, -3000.0),
             Vector3.new(3910.0, 122.696, -3210.0),
             Vector3.new(4600.0, 120.012, -3380.0),
+        },
+    },
+    -- A dual carriageway along the southern edge of the map: two lanes each way and a median, ending at the
+    -- eastern end of the regional road. Heights are a level guess: roads follow the terrain at build time.
+    ["R16"] = {
+        id = "R16",
+        name = "Southern highway",
+        class = "highway",
+        width = 44.0,
+        points = {
+            Vector3.new(-5100.0, 120.0, 4350.0),
+            Vector3.new(-3900.0, 120.0, 4480.0),
+            Vector3.new(-2600.0, 120.0, 4380.0),
+            Vector3.new(-1200.0, 120.0, 4220.0),
+            Vector3.new(200.0, 120.0, 4330.0),
+            Vector3.new(1600.0, 120.0, 4500.0),
+            Vector3.new(3000.0, 120.0, 4420.0),
+            Vector3.new(4200.0, 120.0, 4250.0),
+            Vector3.new(5000.0, 120.0, 3960.0),
+            Vector3.new(5100.0, 115.9, 3830.0),
+        },
+    },
+    -- Slip road from the northern forest lane down to the highway
+    ["R17"] = {
+        id = "R17",
+        name = "Highway slip road",
+        class = "service_asphalt",
+        width = 14.0,
+        points = {
+            Vector3.new(260.0, 139.160, 3280.0),
+            Vector3.new(330.0, 132.0, 3660.0),
+            Vector3.new(300.0, 126.0, 4020.0),
+            Vector3.new(200.0, 120.0, 4330.0),
         },
     },
 }

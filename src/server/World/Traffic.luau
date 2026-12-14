@@ -205,8 +205,10 @@ function Traffic.start()
 		local dir = if random:NextNumber() < 0.5 then 1 else -1
 		model.ModelStreamingMode = Enum.ModelStreamingMode.PersistentPerPlayer
 		model.Parent = folder
+		-- On a dual carriageway the outer lane is for the faster traffic; on a normal road there is one lane
+		local lane = if line.width >= 30 then (if random:NextNumber() < 0.5 then 0.16 else 0.39) else 0.22
 		table.insert(vehicles, {
-			model = model, root = model.PrimaryPart, line = line, lift = lift, dir = dir,
+			model = model, root = model.PrimaryPart, line = line, lift = lift, dir = dir, lane = lane,
 			s = random:NextNumber(0, line.total), speed = kmhToStuds(random:NextNumber(kmhLow, kmhHigh)),
 		})
 	end
@@ -234,7 +236,7 @@ function Traffic.start()
 					local forward = flat.Unit
 					-- Right-hand traffic: the lane on the driver's right
 					local right = forward:Cross(Vector3.yAxis)
-					local position = here + right * (v.line.width * 0.22) + Vector3.new(0, v.lift, 0)
+					local position = here + right * (v.line.width * v.lane) + Vector3.new(0, v.lift, 0)
 					v.root.CFrame = CFrame.lookAt(position, position + forward)
 				end
 			end
