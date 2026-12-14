@@ -106,7 +106,7 @@ local function buildHouse(spec)
 		part(model, "EaveBoard", Vector3.new(w + 0.4, 0.5, 0.4), CFrame.new(0, eaves, z + out), spec.trim, Enum.Material.Wood)
 	end
 	for _, side in ipairs({ -1, 1 }) do
-		for _, z in ipairs({ -l / 3.4, 0, l / 3.4 }) do
+		for _, z in ipairs(spec.sideZs or { -l / 3.4, 0, l / 3.4 }) do
 			for _, y in ipairs(rows) do
 				window(model, CFrame.new(side * (w / 2 + 0.15), y, z) * CFrame.Angles(0, -side * math.pi / 2, 0), spec.trim, if math.abs(z) > 1 then spec.shutter else nil)
 			end
@@ -347,10 +347,15 @@ end
 -- A five-storey prefabricated panel block of flats (a khrushchevka): joints, balconies, stairwell entrances.
 local BLOCK_WALLS = { rgb(168, 166, 158), rgb(196, 188, 160), rgb(150, 164, 174) }
 
-local function buildBlock(variant)
+local function buildBlock(variant, length)
 	local model = Instance.new("Model")
 	model.Name = "Block_Panel"
-	local L, D, floors, fh = 56, 15, 5, 8.6
+	local L = length or 56
+	local D, floors, fh = 15, 5, 8.6
+	local entrances = {}
+	for x = -L / 2 + 14, L / 2 - 14, 14 do
+		table.insert(entrances, x)
+	end
 	local H = floors * fh
 	local wall = BLOCK_WALLS[((variant or 1) - 1) % #BLOCK_WALLS + 1]
 	local dark = wall:Lerp(Color3.new(0, 0, 0), 0.35)
@@ -367,7 +372,7 @@ local function buildBlock(variant)
 		end
 	end
 	local frameColour = rgb(226, 222, 208)
-	for bay = 0, 7 do
+	for bay = 0, math.floor(L / 7) - 1 do
 		local x = -L / 2 + 3.5 + bay * 7
 		for floor = 1, floors do
 			local y = 1 + (floor - 1) * fh + 4.7
@@ -388,7 +393,7 @@ local function buildBlock(variant)
 			end
 		end
 	end
-	for _, x in ipairs({ -14, 0, 14 }) do
+	for _, x in ipairs(entrances) do
 		part(model, "EntranceDoor", Vector3.new(4.2, 6.6, 0.4), CFrame.new(x, 4.3, -D / 2 - 0.2), rgb(70, 88, 86), Enum.Material.Metal)
 		part(model, "EntranceFrame", Vector3.new(5, 0.5, 0.5), CFrame.new(x, 7.8, -D / 2 - 0.2), dark, concrete)
 		part(model, "Canopy", Vector3.new(7, 0.5, 3.4), CFrame.new(x, 8.9, -D / 2 - 1.7), dark, concrete, true)
@@ -407,7 +412,7 @@ local function buildBlock(variant)
 	for _, x in ipairs({ -L / 2 - 0.2, L / 2 + 0.2 }) do
 		part(model, "Parapet", Vector3.new(0.8, 1.4, D + 0.8), CFrame.new(x, top + 0.7, 0), wall, concrete, true)
 	end
-	for _, x in ipairs({ -14, 0, 14 }) do
+	for _, x in ipairs(entrances) do
 		part(model, "Bulkhead", Vector3.new(6, 3, 6), CFrame.new(x, top + 1.9, 2), dark, concrete, true)
 		part(model, "AerialMast", Vector3.new(0.25, 7, 0.25), CFrame.new(x + 7, top + 3.9, -2), rgb(150, 152, 150), Enum.Material.Metal)
 		part(model, "AerialBar", Vector3.new(4, 0.15, 0.15), CFrame.new(x + 7, top + 6.2, -2), rgb(150, 152, 150), Enum.Material.Metal)
@@ -425,6 +430,70 @@ function HouseModels.block(variant)
 		name = "Block_Plain", width = 56, length = 15, height = 43, wall = BLOCK_WALLS[1], wallMaterial = Enum.Material.Concrete,
 		roof = rgb(58, 56, 54), roofMaterial = Enum.Material.Asphalt,
 	})
+end
+
+-- A very long panel block: a whole wall of flats, 18 bays and eight stairwells.
+function HouseModels.complex(variant)
+	local ok, result = pcall(buildBlock, variant, 126)
+	if ok then
+		return result
+	end
+	warn("[HouseModels] Flat complex failed, using a short block: " .. tostring(result))
+	return HouseModels.block(variant)
+end
+
+-- A Soviet barrack: one long, low, plank-built house split into rooms, each with its own door, a chimney
+-- and an aerial, with an outhouse behind. The doors and the long side face the front (-Z).
+local BARRACK_WALLS = { rgb(168, 138, 84), rgb(132, 110, 80), rgb(150, 156, 128) }
+
+local function buildBarrack(variant)
+	local index = ((variant or 1) - 1) % #BARRACK_WALLS + 1
+	local rooms, l, w = 4, 60, 14
+	local zs, doorZs = {}, {}
+	for k = 1, rooms do
+		local zc = -l / 2 + (k - 0.5) * l / rooms
+		table.insert(doorZs, zc)
+		table.insert(zs, zc - 5)
+		table.insert(zs, zc + 5)
+	end
+	local model = house({
+		name = "Barrack", width = w, length = l, height = 8, rise = 5, porch = 0, logs = true, noPorch = true, noAerial = true, sideZs = zs,
+		wall = BARRACK_WALLS[index], wallMaterial = Enum.Material.WoodPlanks, gable = BARRACK_WALLS[index],
+		corner = rgb(196, 188, 164), cornerMaterial = Enum.Material.Wood,
+		trim = rgb(220, 214, 194), trimDark = rgb(64, 48, 38), shutter = nil,
+		door = rgb(92, 70, 52), roof = rgb(92, 90, 86), roofMaterial = Enum.Material.CorrodedMetal,
+	})
+	local brick = rgb(146, 66, 50)
+	for _, zc in ipairs(doorZs) do
+		-- Door on the -X long side, with a frame, a little hood and two steps
+		part(model, "BarrackDoor", Vector3.new(0.4, 6.8, 3.4), CFrame.new(-w / 2 - 0.2, 4.4, zc), rgb(92, 70, 52), Enum.Material.WoodPlanks)
+		part(model, "BarrackDoorFrame", Vector3.new(0.5, 0.5, 4.4), CFrame.new(-w / 2 - 0.2, 8, zc), rgb(220, 214, 194), Enum.Material.Wood)
+		part(model, "Hood", Vector3.new(2.6, 0.3, 6), CFrame.new(-w / 2 - 1.2, 8.8, zc) * CFrame.Angles(0, 0, math.rad(12)), rgb(92, 90, 86), Enum.Material.CorrodedMetal)
+		part(model, "BarrackStep", Vector3.new(2.4, 3.6, 4), CFrame.new(-w / 2 - 1.2, -0.2, zc), rgb(132, 128, 120), Enum.Material.Concrete, true)
+		part(model, "RoomLantern", Vector3.new(0.5, 0.7, 0.5), CFrame.new(-w / 2 - 0.5, 7.4, zc + 2.6), rgb(255, 226, 160), Enum.Material.Neon)
+		part(model, "RoomAerialMast", Vector3.new(0.25, 6, 0.25), CFrame.new(0, 17.65, zc + 3), rgb(150, 152, 150), Enum.Material.Metal)
+		part(model, "RoomAerialBar", Vector3.new(0.15, 0.15, 3.6), CFrame.new(0, 19.5, zc + 3), rgb(150, 152, 150), Enum.Material.Metal)
+		part(model, "RoomChimney", Vector3.new(2.2, 6, 2.2), CFrame.new(w * 0.16, 12.75, zc - 2), brick, Enum.Material.Brick, true)
+		part(model, "RoomChimneyCap", Vector3.new(2.8, 0.4, 2.8), CFrame.new(w * 0.16, 15.95, zc - 2), rgb(150, 148, 140), Enum.Material.Concrete)
+	end
+	-- Two outhouses behind, on the +X side
+	for _, z in ipairs({ -18, 18 }) do
+		part(model, "OuthouseFloor", Vector3.new(3.6, 0.4, 3.6), CFrame.new(w / 2 + 9, 1.2, z), rgb(116, 112, 104), Enum.Material.Cobblestone, true)
+		part(model, "Outhouse", Vector3.new(3.2, 6.8, 3.2), CFrame.new(w / 2 + 9, 4.6, z), rgb(120, 96, 70), Enum.Material.WoodPlanks, true)
+		part(model, "OuthouseRoof", Vector3.new(4.2, 0.4, 4.2), CFrame.new(w / 2 + 9, 8.2, z) * CFrame.Angles(0, 0, math.rad(6)), rgb(80, 78, 74), Enum.Material.CorrodedMetal)
+	end
+	-- Turn the model so the doored long side faces the front
+	model:PivotTo(CFrame.new(0, -0.5, 0) * CFrame.Angles(0, -math.pi / 2, 0))
+	return model
+end
+
+function HouseModels.barrack(variant)
+	local ok, result = pcall(buildBarrack, variant)
+	if ok then
+		return result
+	end
+	warn("[HouseModels] Barrack failed, using a cottage: " .. tostring(result))
+	return HouseModels.cottage(variant)
 end
 
 return table.freeze(HouseModels)
