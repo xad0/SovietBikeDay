@@ -166,6 +166,13 @@ function WorldBootstrap.start(): CFrame
 		if not ok then
 			warn("[WorldBootstrap] Countryside scenery failed: " .. tostring(failure))
 		end
+		-- The highway's barriers, rails, lamps and gantry signs (the road itself is carved with the others)
+		local highwayOk, highwayFailure = pcall(function()
+			require(script.Parent.Highway).build()
+		end)
+		if not highwayOk then
+			warn("[WorldBootstrap] Highway furniture failed: " .. tostring(highwayFailure))
+		end
 		-- Whatever ended up on a road gets moved off it.
 		local swept, sweepFailure = pcall(function()
 			require(script.Parent.RoadSweep).run()

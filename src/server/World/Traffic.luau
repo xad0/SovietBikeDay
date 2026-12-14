@@ -209,7 +209,7 @@ function Traffic.start()
 		local lane = if line.width >= 30 then (if random:NextNumber() < 0.5 then 0.16 else 0.39) else 0.22
 		table.insert(vehicles, {
 			model = model, root = model.PrimaryPart, line = line, lift = lift, dir = dir, lane = lane,
-			s = random:NextNumber(0, line.total), speed = kmhToStuds(random:NextNumber(kmhLow, kmhHigh)),
+			s = random:NextNumber(0, line.total), speed = kmhToStuds(random:NextNumber(kmhLow, kmhHigh) * (if lane > 0.3 then 1.45 elseif lane < 0.2 then 1.25 else 1)),
 		})
 	end
 	for _ = 1, CAR_COUNT do add(buildCar, 40, 65) end
