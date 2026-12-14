@@ -56,3 +56,8 @@ Extras (market, fitted-part models, bike switches, day cycle, weather, sounds, s
 
 ## High-resolution trees
 Trees beside the roads are real meshes built at start-up (bumpy bark, root flare, tapering branches, lumpy foliage, drooping spruce tiers). This needs **Allow Mesh / Image APIs** switched on: in Studio under Game Settings > Security, and for a published game in the Creator Dashboard under Settings. If it is off, the Output window says so and the parts-built trees are used instead.
+
+## Roads: branches, worn roads and dirt tracks
+- About 30 branch roads (B1, B2, ...) now leave the main roads: side streets, old farm roads and dirt tracks, with a few short footpath tracks off the branches. They are generated with a fixed seed when the game starts, so everyone gets the same roads, and they keep clear of other roads and of houses. Roads leaving the highway are 12 studs wide.
+- Main roads are wider: the regional road R1 is 30 studs, the village road R2 20 and R11 16.
+- Worn asphalt (R3, R12 and some branches) has potholes, patches and faded lines. Dirt tracks (R6, R9, R15 and many branches) have wheel ruts and puddles and no lines. Both show on the minimap, and dirt tracks use the gravel colour.

@@ -98,7 +98,7 @@ function MiniMap.start()
 				local frame = Theme.make("Frame", {
 					AnchorPoint = Vector2.new(0.5, 0.5), Position = toSheet(middle.X, middle.Z),
 					Rotation = math.deg(math.atan2(delta.Z, delta.X)), BorderSizePixel = 0,
-					BackgroundColor3 = if road.class == "gravel" then Color3.fromRGB(190, 170, 128) else Theme.cream,
+					BackgroundColor3 = if road.class == "gravel" or road.class == "dirt_track" then Color3.fromRGB(190, 170, 128) else Theme.cream,
 				}, sheet)
 				table.insert(roads, { frame = frame, studs = Vector2.new(delta.X, delta.Z).Magnitude, width = road.width })
 				previous = point

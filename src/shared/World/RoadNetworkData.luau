@@ -55,6 +55,24 @@ local ROAD_CLASSES: { [string]: RoadClassProfile } = {
         color = Color3.fromRGB(90, 87, 82),
         shoulderColor = Color3.fromRGB(100, 94, 82),
     },
+    worn_asphalt = {
+        camberDropStuds = 0.12,
+        shoulderWidthStuds = 1.2,
+        shoulderDropStuds = 0.3,
+        material = Enum.Material.Asphalt,
+        shoulderMaterial = Enum.Material.Ground,
+        color = Color3.fromRGB(88, 86, 82),
+        shoulderColor = Color3.fromRGB(100, 92, 78),
+    },
+    dirt_track = {
+        camberDropStuds = 0.1,
+        shoulderWidthStuds = 0.8,
+        shoulderDropStuds = 0.15,
+        material = Enum.Material.Ground,
+        shoulderMaterial = Enum.Material.Mud,
+        color = Color3.fromRGB(110, 88, 62),
+        shoulderColor = Color3.fromRGB(88, 74, 54),
+    },
     highway = {
         camberDropStuds = 0.2,
         shoulderWidthStuds = 6.0,
@@ -80,7 +98,7 @@ local ROADS: { [string]: RoadDefinition } = {
         id = "R1",
         name = "Regional paved road",
         class = "regional_asphalt",
-        width = 26.0,
+        width = 30.0,
         points = {
             Vector3.new(-5120.0, 114.399, -1180.0),
             Vector3.new(-4550.0, 122.966, -1090.0),
@@ -106,7 +124,7 @@ local ROADS: { [string]: RoadDefinition } = {
         id = "R2",
         name = "Pamiškė village street",
         class = "village_asphalt",
-        width = 17.0,
+        width = 20.0,
         points = {
             Vector3.new(-3380.0, 117.689, 180.0),
             Vector3.new(-3020.0, 118.836, 440.0),
@@ -122,7 +140,7 @@ local ROADS: { [string]: RoadDefinition } = {
     ["R3"] = {
         id = "R3",
         name = "Garage cooperative service road",
-        class = "service_asphalt",
+        class = "worn_asphalt",
         width = 14.0,
         points = {
             Vector3.new(-420.0, 115.593, 330.0),
@@ -166,7 +184,7 @@ local ROADS: { [string]: RoadDefinition } = {
     ["R6"] = {
         id = "R6",
         name = "West workshop lane",
-        class = "gravel",
+        class = "dirt_track",
         width = 10.0,
         points = {
             Vector3.new(-3970.0, 132.982, -930.0),
@@ -209,7 +227,7 @@ local ROADS: { [string]: RoadDefinition } = {
     ["R9"] = {
         id = "R9",
         name = "Southern forest service road",
-        class = "gravel",
+        class = "dirt_track",
         width = 8.0,
         points = {
             Vector3.new(120.0, 122.563, -340.0),
@@ -237,7 +255,7 @@ local ROADS: { [string]: RoadDefinition } = {
         id = "R11",
         name = "Northern settlement connector",
         class = "village_asphalt",
-        width = 13.0,
+        width = 16.0,
         points = {
             Vector3.new(-2150.0, 107.272, 850.0),
             Vector3.new(-1860.0, 117.546, 1370.0),
@@ -251,7 +269,7 @@ local ROADS: { [string]: RoadDefinition } = {
     ["R12"] = {
         id = "R12",
         name = "Timber yard access",
-        class = "service_asphalt",
+        class = "worn_asphalt",
         width = 12.0,
         points = {
             Vector3.new(620.0, 121.314, 1400.0),
@@ -293,7 +311,7 @@ local ROADS: { [string]: RoadDefinition } = {
     ["R15"] = {
         id = "R15",
         name = "Farm and southern hamlet link",
-        class = "gravel",
+        class = "dirt_track",
         width = 8.0,
         points = {
             Vector3.new(1250.0, 138.240, -1750.0),
@@ -422,6 +440,174 @@ function RoadNetworkData.findIntersections(): { { roadA: string, indexA: number,
         end
     end
     return junctions
+end
+
+-- ===== Branch streets and tracks =====
+-- Side streets, old farm roads and dirt tracks that leave the main roads, with the odd twig off a branch.
+-- Generated once with a fixed seed, so the server and every client get exactly the same roads. A failure
+-- here only means fewer branches: the main network above is untouched.
+local branchOk, branchFailure = pcall(function()
+    local SettlementLayout = require(script.Parent.Parent.Environment.SettlementLayout)
+    local rnd = Random.new(7117)
+    local plotCentres: { Vector3 } = {}
+    for _, plot in ipairs(SettlementLayout.getAllPlots()) do
+        table.insert(plotCentres, plot.position)
+    end
+
+    local samples: { { position: Vector3, road: string, halfWidth: number } } = {}
+    local function sampleRoad(id: string)
+        local road = ROADS[id]
+        for segment = 1, #road.points - 1 do
+            local length = (road.points[segment + 1] - road.points[segment]).Magnitude
+            local steps = math.max(1, math.ceil(length / 40))
+            for step = 0, steps - 1 do
+                local position = RoadNetworkData.evaluateSegment(id, segment, step / steps)
+                table.insert(samples, { position = position, road = id, halfWidth = road.width / 2 })
+            end
+        end
+        table.insert(samples, { position = road.points[#road.points], road = id, halfWidth = road.width / 2 })
+    end
+    local ids = {}
+    for id in pairs(ROADS) do
+        table.insert(ids, id)
+    end
+    table.sort(ids)
+    for _, id in ipairs(ids) do
+        sampleRoad(id)
+    end
+
+    local GAP = 55
+    local function isClear(p: Vector3, parent: string, origin: Vector3, halfWidth: number): boolean
+        if math.abs(p.X) > 4850 or math.abs(p.Z) > 4850 then
+            return false
+        end
+        for _, s in ipairs(samples) do
+            local dx, dz = p.X - s.position.X, p.Z - s.position.Z
+            local need = GAP + s.halfWidth + halfWidth
+            if dx * dx + dz * dz < need * need then
+                local ox, oz = p.X - origin.X, p.Z - origin.Z
+                -- The parent road is allowed right where the branch leaves it
+                if not (s.road == parent and ox * ox + oz * oz < 150 * 150) then
+                    return false
+                end
+            end
+        end
+        for _, centre in ipairs(plotCentres) do
+            local dx, dz = p.X - centre.X, p.Z - centre.Z
+            if dx * dx + dz * dz < 80 * 80 then
+                return false
+            end
+        end
+        return true
+    end
+
+    local function turn(v: Vector3, degrees: number): Vector3
+        local a = math.rad(degrees)
+        return Vector3.new(v.X * math.cos(a) + v.Z * math.sin(a), 0, -v.X * math.sin(a) + v.Z * math.cos(a))
+    end
+
+    local counter = 0
+    local function branch(parentId: string, fraction: number, twig: boolean): string?
+        local parent = ROADS[parentId]
+        -- The point `fraction` of the way along the parent's control polyline
+        local total = 0
+        for index = 1, #parent.points - 1 do
+            total += (parent.points[index + 1] - parent.points[index]).Magnitude
+        end
+        local target, walked = total * fraction, 0
+        local startPosition, startTangent
+        for index = 1, #parent.points - 1 do
+            local length = (parent.points[index + 1] - parent.points[index]).Magnitude
+            if walked + length >= target then
+                startPosition, startTangent = RoadNetworkData.evaluateSegment(parentId, index, (target - walked) / length)
+                break
+            end
+            walked += length
+        end
+        if not startPosition then
+            return nil
+        end
+        local flatTangent = Vector3.new(startTangent.X, 0, startTangent.Z).Unit
+        local right = flatTangent:Cross(Vector3.yAxis)
+
+        local className, width, label
+        if parent.class == "highway" then
+            className, width, label = "regional_asphalt", 12, "Highway exit"
+        elseif twig then
+            className, width, label = "dirt_track", 5.5, "Footpath track"
+        elseif parent.class == "gravel" or parent.class == "dirt_track" then
+            className, width, label = "dirt_track", 6.5, "Dirt track"
+        else
+            local roll = rnd:NextNumber()
+            if roll < 0.5 then
+                className, width, label = "village_asphalt", 8, "Side street"
+            elseif roll < 0.72 then
+                className, width, label = "worn_asphalt", 7.5, "Old farm road"
+            else
+                className, width, label = "dirt_track", 6.5, "Dirt track"
+            end
+        end
+
+        local firstSide = if rnd:NextNumber() < 0.5 then 1 else -1
+        for attempt = 1, 8 do
+            local side = if attempt % 2 == 1 then firstSide else -firstSide
+            local heading = turn(right * side, rnd:NextNumber(-18, 18))
+            local points = { startPosition }
+            local position = startPosition
+            local wanted = if twig then rnd:NextInteger(2, 3) else rnd:NextInteger(3, 5)
+            for _ = 1, wanted do
+                local length = if twig then rnd:NextNumber(80, 150) else rnd:NextNumber(110, 230)
+                heading = turn(heading, rnd:NextNumber(-24, 24))
+                local y = math.clamp(position.Y + rnd:NextNumber(-3, 3), startPosition.Y - 14, startPosition.Y + 14)
+                local candidate = position + heading * length
+                candidate = Vector3.new(candidate.X, y, candidate.Z)
+                local clear = isClear(candidate, parentId, startPosition, width / 2)
+                    and isClear(position:Lerp(candidate, 0.33), parentId, startPosition, width / 2)
+                    and isClear(position:Lerp(candidate, 0.66), parentId, startPosition, width / 2)
+                if not clear then
+                    break
+                end
+                table.insert(points, candidate)
+                position = candidate
+            end
+            if #points >= 3 then
+                counter += 1
+                local id = "B" .. counter
+                ROADS[id] = { id = id, name = label, class = className, width = width, points = points }
+                sampleRoad(id)
+                return id
+            end
+        end
+        return nil
+    end
+
+    local plan = {
+        { "R1", { 0.07, 0.15, 0.24, 0.33, 0.42, 0.52, 0.61, 0.70, 0.79, 0.88, 0.94 } },
+        { "R2", { 0.25, 0.55, 0.85 } },
+        { "R11", { 0.3, 0.7 } },
+        { "R3", { 0.25, 0.5, 0.8 } },
+        { "R5", { 0.2, 0.45, 0.7, 0.9 } },
+        { "R12", { 0.5 } },
+        { "R16", { 0.14, 0.3, 0.46, 0.62, 0.78, 0.9 } },
+        { "R7", { 0.35, 0.65 } },
+        { "R9", { 0.5 } },
+        { "R15", { 0.5 } },
+    }
+    for _, entry in ipairs(plan) do
+        if ROADS[entry[1]] then
+            for _, fraction in ipairs(entry[2]) do
+                local id = branch(entry[1], fraction, false)
+                -- Now and then a short track leaves the branch itself
+                if id and #ROADS[id].points >= 4 and rnd:NextNumber() < 0.55 then
+                    branch(id, rnd:NextNumber(0.45, 0.75), true)
+                end
+            end
+        end
+    end
+    print(string.format("[RoadNetwork] Generated %d branch roads.", counter))
+end)
+if not branchOk then
+    warn("[RoadNetwork] Branch roads skipped: " .. tostring(branchFailure))
 end
 
 return table.freeze(RoadNetworkData)

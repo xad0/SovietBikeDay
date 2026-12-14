@@ -189,6 +189,8 @@ local terrainMaterials: { [string]: { surface: Enum.Material, shoulder: Enum.Mat
     service_asphalt = { surface = Enum.Material.Pavement, shoulder = Enum.Material.Ground },
     highway = { surface = Enum.Material.Asphalt, shoulder = Enum.Material.Pavement },
     gravel = { surface = Enum.Material.Ground, shoulder = Enum.Material.Mud },
+    worn_asphalt = { surface = Enum.Material.Asphalt, shoulder = Enum.Material.Ground },
+    dirt_track = { surface = Enum.Material.Ground, shoulder = Enum.Material.Mud },
 }
 
 -- Cuts every road into the terrain itself, so nothing can bury it and there is no
@@ -283,6 +285,28 @@ function RoadGenerator.carveIntoTerrain(): Folder
                     if index % 2 == 0 then
                         ribbon("LaneLine", Vector3.new(0.4, 0.05, length * 0.55), frame * CFrame.new(side * road.width * 0.27, lift + 0.12, 0), Color3.fromRGB(230, 228, 218), Enum.Material.SmoothPlastic)
                     end
+                end
+            elseif road.class == "dirt_track" then
+                -- Two worn wheel ruts, with the odd puddle-dark patch
+                if index % 3 ~= 0 then
+                    for _, side in ipairs({ -1, 1 }) do
+                        ribbon("Rut", Vector3.new(0.9, 0.04, length * 0.9), frame * CFrame.new(side * road.width * 0.2, lift + 0.1, 0), Color3.fromRGB(84, 66, 46), Enum.Material.Mud)
+                    end
+                end
+                if (index * 7 + string.byte(id, -1)) % 11 == 0 then
+                    ribbon("Puddle", Vector3.new(road.width * 0.5, 0.04, 3.5), frame * CFrame.new(0, lift + 0.11, 0), Color3.fromRGB(70, 64, 52), Enum.Material.Mud)
+                end
+            elseif road.class == "worn_asphalt" then
+                -- Faded, broken markings, patched repairs and potholes
+                if index % 4 == 0 then
+                    ribbon("CentreLine", Vector3.new(0.4, 0.05, length * 0.4), frame * CFrame.new(0, lift + 0.11, 0), Color3.fromRGB(170, 166, 148), Enum.Material.SmoothPlastic)
+                end
+                local roll = (index * 13 + string.byte(id, -1) * 7) % 10
+                if roll < 3 then
+                    local side = if roll == 0 then -1 else 1
+                    ribbon("Pothole", Vector3.new(2.6 + roll, 0.05, 2.2 + roll * 0.6), frame * CFrame.new(side * road.width * 0.22, lift + 0.12, 0), Color3.fromRGB(38, 37, 36), Enum.Material.Slate)
+                elseif roll == 3 then
+                    ribbon("Patch", Vector3.new(road.width * 0.6, 0.05, 6), frame * CFrame.new(0, lift + 0.11, 0), Color3.fromRGB(48, 47, 46), Enum.Material.Asphalt)
                 end
             elseif road.class ~= "gravel" then
                 if index % 2 == 0 then
