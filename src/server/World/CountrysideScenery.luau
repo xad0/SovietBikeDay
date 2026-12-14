@@ -1269,6 +1269,18 @@ function CountrysideScenery.build()
 	end
 
 	stage(0.32)
+	-- Militsiya patrol cars: they watch for wheelies (see Militsiya.luau)
+	for _, spot in ipairs({ { "R2", 6, 0.35, 1 }, { "R1", 3, 0.5, -1 }, { "R11", 2, 0.5, 1 }, { "R7", 2, 0.5, -1 }, { "R5", 2, 0.4, 1 } }) do
+		place(spot[1], spot[2], spot[3], spot[4], 14, 12, function(cf)
+			local ok, Militsiya = pcall(function() return require(script.Parent.Militsiya) end)
+			if ok then
+				local built, failure = pcall(Militsiya.patrol, folder, cf)
+				if not built then
+					warn("[Militsiya] patrol car skipped: " .. tostring(failure))
+				end
+			end
+		end)
+	end
 	-- Soviet roadside life: farm fuel depots, water pumps, phone booths, billboards, memorials and more
 	for _, spot in ipairs({ { "R5", 2, 0.75, 1 }, { "R10", 2, 0.7, -1 }, { "R12", 2, 0.65, 1 }, { "R2", 8, 0.8, 1 }, { "R7", 4, 0.4, -1 }, { "R13", 3, 0.5, -1 } }) do
 		place(spot[1], spot[2], spot[3], spot[4], 18, 14, function(cf) fuelDepot(folder, cf) end)
