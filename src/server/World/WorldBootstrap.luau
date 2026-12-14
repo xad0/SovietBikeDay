@@ -106,6 +106,27 @@ local function configureCountrysideLighting()
 	grade.Brightness = -0.02
 	grade.TintColor = Color3.fromRGB(226, 233, 238)
 	grade.Parent = Lighting
+
+	-- A little bloom and sun shafts for a softer, higher quality picture
+	local ok = pcall(function()
+		local bloom = (Lighting:FindFirstChild("PamiskeBloom") or Instance.new("BloomEffect")) :: BloomEffect
+		bloom.Name = "PamiskeBloom"
+		bloom.Intensity = 0.22
+		bloom.Size = 22
+		bloom.Threshold = 1.7
+		bloom.Parent = Lighting
+		local rays = (Lighting:FindFirstChild("PamiskeSunRays") or Instance.new("SunRaysEffect")) :: SunRaysEffect
+		rays.Name = "PamiskeSunRays"
+		rays.Intensity = 0.04
+		rays.Spread = 0.6
+		rays.Parent = Lighting
+		pcall(function()
+			(terrain :: any).Decoration = true
+		end)
+	end)
+	if not ok then
+		warn("[WorldBootstrap] Post-processing effects skipped")
+	end
 end
 
 function WorldBootstrap.start(): CFrame

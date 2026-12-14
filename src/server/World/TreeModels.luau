@@ -195,12 +195,12 @@ builders.Spruce = function(parent, rand, full)
 	local height = rand:NextNumber(46, 66)
 	local base = height * 0.035
 	trunk(parent, rand, height, base, base * 0.3, rgb(92, 66, 50), 0, nil, true)
-	local tiers = if full then 11 else 7
-	local width = height * 0.3
+	local tiers = if full then 15 else 9
+	local width = height * 0.125
 	for i = 1, tiers do
 		local t = (i - 1) / (tiers - 1)
 		local y = height * (0.12 + 0.82 * t)
-		local radius = width * (1 - t) ^ 0.9 + 1.2
+		local radius = width * (1 - t) ^ 0.95 + 0.8
 		local colour = SPRUCE_GREENS[(i - 1) % #SPRUCE_GREENS + 1]
 		-- A dark disc for the whorl, then sprigs fanning outward and drooping at the tips
 		ball(parent, Vector3.new(radius * 1.2, height * 0.04, radius * 1.2), CFrame.new(0, y, 0), shade(colour, rand, 0.05))

@@ -123,21 +123,25 @@ local function icosphere()
 		{ 1, 12, 6 }, { 1, 6, 2 }, { 1, 2, 8 }, { 1, 8, 11 }, { 1, 11, 12 }, { 2, 6, 10 }, { 6, 12, 5 }, { 12, 11, 3 }, { 11, 8, 7 }, { 8, 2, 9 },
 		{ 4, 10, 5 }, { 4, 5, 3 }, { 4, 3, 7 }, { 4, 7, 9 }, { 4, 9, 10 }, { 5, 10, 6 }, { 3, 5, 12 }, { 7, 3, 11 }, { 9, 7, 8 }, { 10, 9, 2 },
 	}
-	-- One round of subdivision: 42 vertices, 80 faces
-	local cache, faces = {}, {}
-	local function mid(a, c)
-		local key = math.min(a, c) .. ":" .. math.max(a, c)
-		if not cache[key] then
-			table.insert(v, ((v[a] + v[c]) / 2).Unit)
-			cache[key] = #v
+	-- Two rounds of subdivision: 162 vertices, 320 faces, so the foliage clumps are properly round
+	local faces = f
+	for _ = 1, 2 do
+		local cache, nextFaces = {}, {}
+		local function mid(a, c)
+			local key = math.min(a, c) .. ":" .. math.max(a, c)
+			if not cache[key] then
+				table.insert(v, ((v[a] + v[c]) / 2).Unit)
+				cache[key] = #v
+			end
+			return cache[key]
 		end
-		return cache[key]
-	end
-	for _, tri in ipairs(f) do
-		local a, c, d = tri[1], tri[2], tri[3]
-		local ab, cd, da = mid(a, c), mid(c, d), mid(d, a)
-		table.insert(faces, { a, ab, da }); table.insert(faces, { c, cd, ab })
-		table.insert(faces, { d, da, cd }); table.insert(faces, { ab, cd, da })
+		for _, tri in ipairs(faces) do
+			local a, c, d = tri[1], tri[2], tri[3]
+			local ab, cd, da = mid(a, c), mid(c, d), mid(d, a)
+			table.insert(nextFaces, { a, ab, da }); table.insert(nextFaces, { c, cd, ab })
+			table.insert(nextFaces, { d, da, cd }); table.insert(nextFaces, { ab, cd, da })
+		end
+		faces = nextFaces
 	end
 	ICO = { verts = v, faces = faces }
 	return ICO
@@ -225,7 +229,7 @@ local function broadleaf(kind, spec)
 	return function(b, rand, palette)
 		local height = rand:NextNumber(spec.height[1], spec.height[2])
 		local path = bentPath(rand, height * spec.trunk, 9)
-		tube(b, path, radiiFor(path, spec.base, spec.top), 11, palette.bark, 0.11, rand:NextNumber(0, 40), true)
+		tube(b, path, radiiFor(path, spec.base, spec.top), 14, palette.bark, 0.11, rand:NextNumber(0, 40), true)
 		local seed = rand:NextNumber(0, 100)
 		local clumps = 0
 		local crownY = height * spec.trunk
@@ -256,22 +260,23 @@ builders.Oak = broadleaf("Oak", { height = { 42, 60 }, trunk = 0.45, base = 2.2,
 builders.Spruce = function(b, rand, palette)
 	local height = rand:NextNumber(48, 68)
 	local path = bentPath(rand, height * 0.95, 6)
-	tube(b, path, radiiFor(path, 1.4, 0.2), 9, palette.bark, 0.08, rand:NextNumber(0, 40), true)
-	local tiers = rand:NextInteger(9, 11)
+	tube(b, path, radiiFor(path, 1.4, 0.2), 12, palette.bark, 0.08, rand:NextNumber(0, 40), true)
+	-- A narrow cone, about a quarter as wide as it is tall, built from many close, overlapping tiers
+	local tiers = rand:NextInteger(14, 16)
 	for i = 1, tiers do
 		local t = (i - 1) / (tiers - 1)
-		local radius = (1 - t * 0.9) * 10.5 + 1.2
-		local y = 5 + t * (height - 14)
-		tier(b, y, radius, 8 + (1 - t) * 4, palette.leaves[(i % #palette.leaves) + 1], 14, i * 3.3 + rand:NextNumber(0, 9))
+		local radius = (1 - t) ^ 0.95 * height * 0.115 + 0.7
+		local y = 4 + t * (height - 14)
+		tier(b, y, radius, 6.5 + (1 - t) * 3, palette.leaves[(i % #palette.leaves) + 1], 18, i * 3.3 + rand:NextNumber(0, 9))
 	end
-	tier(b, height - 10, 2.2, 10, palette.leaves[1], 8, 1.1)
+	tier(b, height - 9, 1.5, 9.5, palette.leaves[1], 10, 1.1)
 end
 
 -- Scots pine: a tall bare trunk with a small, ragged crown
 builders.Pine = function(b, rand, palette)
 	local height = rand:NextNumber(46, 66)
 	local path = bentPath(rand, height * 0.92, 9)
-	tube(b, path, radiiFor(path, 1.5, 0.45), 10, palette.bark, 0.14, rand:NextNumber(0, 40), true)
+	tube(b, path, radiiFor(path, 1.5, 0.45), 14, palette.bark, 0.14, rand:NextNumber(0, 40), true)
 	local seed = rand:NextNumber(0, 100)
 	for i = 1, 5 do
 		local angle = i / 5 * math.pi * 2 + rand:NextNumber(-0.5, 0.5)
@@ -291,7 +296,13 @@ local function make(kind, variant)
 	local rand = Random.new(kind:byte(1) * 1000 + variant * 77)
 	local b = newBuilder()
 	builder(b, rand, palette)
-	local part = AssetService:CreateMeshPartAsync(Content.fromObject(b.mesh), { CollisionFidelity = Enum.CollisionFidelity.Box })
+	-- Precise render fidelity keeps the full detail at a distance, so the trees never turn into blobs
+	local meshOk, part = pcall(function()
+		return AssetService:CreateMeshPartAsync(Content.fromObject(b.mesh), { CollisionFidelity = Enum.CollisionFidelity.Box, RenderFidelity = Enum.RenderFidelity.Precise })
+	end)
+	if not meshOk then
+		part = AssetService:CreateMeshPartAsync(Content.fromObject(b.mesh), { CollisionFidelity = Enum.CollisionFidelity.Box })
+	end
 	part.Name = "Tree"
 	part.Anchored = true
 	part.CanCollide = false
