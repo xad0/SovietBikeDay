@@ -234,6 +234,15 @@ function Hud.create()
 	local lastNoticeId = 0
 	local noticeUntil = 0
 
+	-- A flashing banner while a Militsiya car is after you
+	local pursuit = Theme.panelFrame({
+		Name = "Pursuit", Visible = false, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 72),
+		Size = UDim2.fromOffset(300, 30), BackgroundColor3 = Color3.fromRGB(40, 60, 120),
+	}, gui)
+	local pursuitText = Theme.text({
+		Size = UDim2.fromScale(1, 1), Font = Enum.Font.GothamBold, TextSize = 14, Text = "MILITSIYA PURSUIT - OUTRUN THEM",
+	}, pursuit)
+
 	local vehicle: Model? = nil
 	local shown = 0
 	local keysWanted = true
@@ -254,6 +263,7 @@ function Hud.create()
 		shown = 0
 		cluster.Visible = model ~= nil
 		gauge.Visible = false
+		pursuit.Visible = false
 		showKeys()
 		nameText.Text = if model then model.Name else ""
 		-- Messages from before this ride are not replayed.
@@ -359,6 +369,14 @@ function Hud.create()
 			noticeUntil = os.clock() + 4
 		end
 		notice.Visible = os.clock() < noticeUntil
+
+		local chased = model:GetAttribute("Pursuit") == true
+		pursuit.Visible = chased
+		if chased then
+			local phase = math.floor(os.clock() * 4) % 2 == 0
+			pursuit.BackgroundColor3 = if phase then Color3.fromRGB(40, 60, 130) else Color3.fromRGB(150, 40, 36)
+			pursuitText.Text = if model:GetAttribute("PlateOn") == false then "MILITSIYA PURSUIT - NO PLATE, OUTRUN THEM" else "MILITSIYA PURSUIT - OUTRUN THEM"
+		end
 
 		local wheelieAngle = (model:GetAttribute("WheelieAngle") or 0) :: number
 		gauge.Visible = wheelieAngle > 0.03

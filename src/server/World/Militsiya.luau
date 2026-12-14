@@ -27,6 +27,7 @@ local ESCAPE_STUDS = 300 -- this far ahead and you have got away
 local CHASE_MAX_SECONDS = 50
 local FINE_FIRST, FINE_STEP, FINE_MAX = 25, 15, 120 -- caught; fleeing costs FLEE_FACTOR times this
 local FLEE_FACTOR = 2
+local NO_PLATE_FINE = 40 -- flat extra when you are caught without a plate
 local METERS_PER_STUD = 0.28
 
 local patrols = {} -- { model, blue, red, position, flashUntil, lights }
@@ -263,8 +264,11 @@ function Militsiya.start()
 		local plateless = bike ~= nil and bike.Parent ~= nil and bike:GetAttribute("PlateOn") == false
 		local offence = if reason == "plate" then "riding without a number plate" else "a wheelie on the public road"
 		local fine = math.min(FINE_FIRST + FINE_STEP * (record.strikes - 1), FINE_MAX)
+		local surcharge = 0
 		if caught and plateless then
 			fine = math.floor(fine * 1.5)
+			surcharge = NO_PLATE_FINE
+			fine += surcharge
 		elseif not caught then
 			fine = if plateless then 0 else math.floor(fine * FLEE_FACTOR)
 		end
@@ -278,7 +282,8 @@ function Militsiya.start()
 		local charged = paid > 0 and Progression.spend(player, paid)
 		local text
 		if caught then
-			text = if charged then string.format("Militsiya: pulled over! Fined %d rubles for %s (offence %d).", paid, offence, record.strikes)
+			text = if charged then string.format("Militsiya: pulled over! Fined %d rubles for %s (offence %d)%s.", paid, offence, record.strikes,
+					if surcharge > 0 then string.format(", including %d for the missing number plate", surcharge) else "")
 				else string.format("Militsiya: pulled over for %s, but you have no money to fine. Final warning!", offence)
 		else
 			text = if charged then string.format("Militsiya: you got away, but they took your plate: fined %d rubles for fleeing (offence %d).", paid, record.strikes)
@@ -347,11 +352,15 @@ function Militsiya.start()
 						record.lastOffence = now
 						record.since = nil
 						record.chased = true
+						bike:SetAttribute("Pursuit", true)
 						tell(bike, if reason == "plate" then "Militsiya: \"Where is your number plate? Pull over!\" The patrol car is after you."
 							else "Militsiya: \"Stop! Pull over!\" The patrol car is after you. Outrun it, or take the fine.")
 						task.spawn(function()
 							local ok, outcome = pcall(chase, nearest, player)
 							record.chased = false
+							if bike.Parent then
+								bike:SetAttribute("Pursuit", false)
+							end
 							record.nextAt = os.clock() + COOLDOWN_SECONDS
 							record.lastOffence = os.clock()
 							if not ok then
