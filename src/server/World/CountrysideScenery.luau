@@ -1321,6 +1321,54 @@ local function neighbourhoods(folder)
 	return built
 end
 
+-- Estates: a pair of five-storey panel blocks of flats set well back from a main road, with birches and
+-- a bench in the gap between them. A handful, so the district has some town in it.
+local function estates(folder)
+	local spots = {
+		{ "R1", 4, 0.5, 1 }, { "R1", 9, 0.5, -1 }, { "R2", 6, 0.5, 1 }, { "R11", 3, 0.5, -1 },
+		{ "R12", 2, 0.5, 1 }, { "R1", 13, 0.5, 1 }, { "R3", 2, 0.5, -1 }, { "R5", 3, 0.5, 1 },
+	}
+	local built, made = 0, 0
+	for index, spot in ipairs(spots) do
+		if made >= 4 then
+			break
+		end
+		local frame = openSpot(spot[1], spot[2], spot[3], spot[4], 34, 75)
+		if frame then
+			local base = groundAt(frame.Position.X, frame.Position.Z) or frame.Position.Y
+			local m = model(folder, "Estate")
+			local placed = 0
+			for row, z in ipairs({ -38, 8 }) do
+				local at = snap(frame, 0, z)
+				if at and math.abs(at.Position.Y - base) < 6 then
+					local block = HouseModels.block(index + row)
+					block:PivotTo(at * CFrame.new(0, 1, 0) * block:GetPivot())
+					block.Parent = m
+					placed += 1
+				end
+			end
+			if placed == 0 then
+				m:Destroy()
+			else
+				made += 1
+				built += placed
+				for _, offset in ipairs({ { -22, -15 }, { -8, -12 }, { 10, -16 }, { 24, -13 } }) do
+					local at = snap(frame, offset[1], offset[2])
+					if at then
+						tree(m, at.Position, if offset[1] % 4 == 0 then "Birch" else "Oak", true)
+					end
+				end
+				local benchAt = snap(frame, 0, -15)
+				if benchAt then
+					bench(m, benchAt * CFrame.new(0, 0.2, 0))
+				end
+			end
+			task.wait()
+		end
+	end
+	return built
+end
+
 -- The grey grade and sky are set in WorldBootstrap; only the sun position is kept here.
 local function atmosphere()
 	Lighting.GeographicLatitude = 55
@@ -1466,6 +1514,7 @@ function CountrysideScenery.build()
 	homes += branchHomes(folder)
 	stage(0.71)
 	homes += neighbourhoods(folder)
+	homes += estates(folder)
 	stage(0.74)
 	hayFields(folder)
 	stage(0.78)
