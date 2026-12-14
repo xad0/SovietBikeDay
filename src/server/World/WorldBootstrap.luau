@@ -119,6 +119,12 @@ function WorldBootstrap.start(): CFrame
 	local cycleOk, cycleFailure = pcall(function()
 		require(script.Parent.DayCycle).start()
 	end)
+	local trafficOk, trafficFailure = pcall(function()
+		require(script.Parent.Traffic).start()
+	end)
+	if not trafficOk then
+		warn("[WorldBootstrap] Traffic failed: " .. tostring(trafficFailure))
+	end
 	local policeOk, policeFailure = pcall(function()
 		require(script.Parent.Militsiya).start()
 	end)
