@@ -1193,6 +1193,134 @@ local function hamlets(folder)
 	return built
 end
 
+-- Houses along the generated side streets (B roads): denser on tarmac streets, sparser on dirt tracks.
+local function branchHomes(folder)
+	local roads = RoadNetworkData.getAllRoads()
+	local ids = {}
+	for id in pairs(roads) do
+		if string.sub(id, 1, 1) == "B" then
+			table.insert(ids, id)
+		end
+	end
+	table.sort(ids)
+	local count = 0
+	for _, id in ipairs(ids) do
+		local road = roads[id]
+		local chance = if road.class == "dirt_track" then 0.3 else 0.62
+		for segment = 1, #road.points - 1 do
+			for _, t in ipairs({ 0.25, 0.75 }) do
+				for _, side in ipairs({ -1, 1 }) do
+					if count < 110 and random:NextNumber() < chance then
+						place(id, segment, t, side, 30, 33, function(cf)
+							count += 1
+							homestead(folder, cf, count + 7)
+						end)
+					end
+				end
+			end
+		end
+		task.wait()
+	end
+	return count
+end
+
+-- A bench for the green of a neighbourhood.
+local function bench(folder, cf)
+	local m = model(folder, "Bench")
+	part(m, "Seat", Vector3.new(5, 0.35, 1.5), cf * CFrame.new(0, 1.5, 0), WOOD, Enum.Material.WoodPlanks, false)
+	part(m, "Back", Vector3.new(5, 1.4, 0.3), cf * CFrame.new(0, 2.4, 0.65), WOOD, Enum.Material.WoodPlanks, false)
+	for _, x in ipairs({ -2, 2 }) do
+		part(m, "Leg", Vector3.new(0.4, 1.5, 1.3), cf * CFrame.new(x, 0.75, 0), rgb(60, 62, 64), Enum.Material.Metal, false)
+	end
+	return m
+end
+
+-- Neighbourhoods: where a tarmac side street ends, a short link road reaches a cul-de-sac. Six or seven
+-- houses face a cobbled turning circle with a green, a well, benches, a lamp and a few trees.
+local function neighbourhoods(folder)
+	local roads = RoadNetworkData.getAllRoads()
+	local ids = {}
+	for id, road in pairs(roads) do
+		if string.sub(id, 1, 1) == "B" and road.class ~= "dirt_track" and #road.points >= 4 then
+			table.insert(ids, id)
+		end
+	end
+	table.sort(ids)
+	local built = 0
+	local made = 0
+	for _, id in ipairs(ids) do
+		if made >= 10 then
+			break
+		end
+		local road = roads[id]
+		local last = road.points[#road.points]
+		local before = road.points[#road.points - 1]
+		local out = Vector3.new(last.X - before.X, 0, last.Z - before.Z).Unit
+		local right = Vector3.new(-out.Z, 0, out.X)
+		for _, shift in ipairs({ 0, 24, -24 }) do
+			local centre = last + out * 62 + right * shift
+			local centreY = groundAt(centre.X, centre.Z)
+			local endY = groundAt(last.X, last.Z)
+			if centreY and endY and math.abs(centreY - endY) < 6 and isClear(centre.X, centre.Z, 30) then
+				-- Work out where the houses can stand before building anything
+				local slots = {}
+				local back = Vector3.new(-out.X, 0, -out.Z)
+				for slot = 0, 6 do
+					local angle = slot * (2 * math.pi / 7)
+					local direction = Vector3.new(math.cos(angle), 0, math.sin(angle))
+					if direction:Dot(back) < 0.55 then
+						local position = centre + direction * 60
+						local y = groundAt(position.X, position.Z)
+						if y and math.abs(y - centreY) < 7 and isClear(position.X, position.Z, 27) then
+							table.insert(slots, { position = Vector3.new(position.X, y, position.Z), index = slot })
+						end
+					end
+				end
+				if #slots >= 4 then
+					made += 1
+					local m = model(folder, "Neighbourhood")
+					table.insert(occupied, { x = centre.X, z = centre.Z, radius = 30 })
+					local centreCf = CFrame.new(centre.X, centreY, centre.Z)
+					post(m, "TurningCircle", 0.4, 46, centreCf * CFrame.new(0, 0.2, 0), rgb(104, 100, 92), Enum.Material.Cobblestone, false)
+					post(m, "Green", 0.5, 24, centreCf * CFrame.new(0, 0.3, 0), rgb(86, 108, 66), Enum.Material.Grass, false)
+					-- The link road from the end of the street to the circle
+					local linkStart = Vector3.new(last.X, endY, last.Z)
+					local linkEnd = Vector3.new(centre.X, centreY, centre.Z) - out * 23
+					local link = (linkEnd - linkStart)
+					part(m, "Link", Vector3.new(road.width, 0.3, link.Magnitude), CFrame.lookAt(linkStart + link / 2 + Vector3.new(0, 0.2, 0), linkEnd + Vector3.new(0, 0.2, 0)), rgb(70, 68, 64), Enum.Material.Asphalt, false)
+					for _, slot in ipairs(slots) do
+						table.insert(occupied, { x = slot.position.X, z = slot.position.Z, radius = 27 })
+						built += 1
+						local at = CFrame.lookAt(slot.position, Vector3.new(centre.X, slot.position.Y, centre.Z))
+						local kind = (made + slot.index) % 3
+						local home = if kind == 0 then HouseModels.timber(made + slot.index) elseif kind == 1 then HouseModels.cottage(made + slot.index) else HouseModels.brick(made + slot.index)
+						home:PivotTo(at * CFrame.new(0, 1, 2) * home:GetPivot())
+						home.Parent = m
+						for x = -22, 22, 2 do
+							if math.abs(x) > 4 then
+								part(m, "Picket", Vector3.new(0.5, 3.2, 0.25), at * CFrame.new(x, 1.4, -21), WOOD, Enum.Material.WoodPlanks, false)
+							end
+						end
+						local treeAt = (at * CFrame.new(random:NextNumber(-10, 10), 0, 25)).Position
+						local treeY = groundAt(treeAt.X, treeAt.Z)
+						if treeY then
+							tree(m, Vector3.new(treeAt.X, treeY, treeAt.Z), if slot.index % 2 == 0 then "Birch" else "Oak", true)
+						end
+					end
+					well(folder, centreCf * CFrame.new(0, 0.4, 0))
+					bench(m, centreCf * CFrame.new(-9, 0.4, 5) * CFrame.Angles(0, math.rad(60), 0))
+					bench(m, centreCf * CFrame.new(9, 0.4, 5) * CFrame.Angles(0, math.rad(-60), 0))
+					post(m, "LampPost", 13, 0.6, centreCf * CFrame.new(0, 6.5, -12), rgb(58, 60, 62), Enum.Material.Metal, false)
+					part(m, "LampHead", Vector3.new(2.4, 0.6, 2.4), centreCf * CFrame.new(0, 13.2, -12), rgb(242, 220, 150), Enum.Material.Neon, false)
+					task.wait()
+					break
+				end
+			end
+		end
+	end
+	return built
+end
+
 -- The grey grade and sky are set in WorldBootstrap; only the sun position is kept here.
 local function atmosphere()
 	Lighting.GeographicLatitude = 55
@@ -1334,6 +1462,10 @@ function CountrysideScenery.build()
 	})
 	stage(0.58)
 	local homes = homesteads(folder) + hamlets(folder)
+	stage(0.68)
+	homes += branchHomes(folder)
+	stage(0.71)
+	homes += neighbourhoods(folder)
 	stage(0.74)
 	hayFields(folder)
 	stage(0.78)
