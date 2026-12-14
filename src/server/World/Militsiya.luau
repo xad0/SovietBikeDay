@@ -10,6 +10,7 @@
 
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
+local RunService = game:GetService("RunService")
 
 local Militsiya = {}
 
@@ -126,8 +127,16 @@ function Militsiya.patrol(folder, cf)
 	end
 
 	car.PrimaryPart = car:FindFirstChild("Body")
+	-- Remember which parts are solid: a moving anchored car would throw a bike around, so while it drives it
+	-- is made non-solid and given back its collision when it is parked again.
+	local solid = {}
+	for _, descendant in ipairs(car:GetDescendants()) do
+		if descendant:IsA("BasePart") and descendant.CanCollide then
+			table.insert(solid, descendant)
+		end
+	end
 	table.insert(patrols, {
-		cf = cf, officer = officer, busy = false,
+		cf = cf, officer = officer, busy = false, solid = solid,
 		model = car, blue = blueLamp, red = redLamp, blueLight = blueLight, redLight = redLight,
 		position = cf.Position, flashUntil = 0,
 	})
@@ -168,12 +177,22 @@ local function tell(bike, text)
 	bike:SetAttribute("NoticeId", ((bike:GetAttribute("NoticeId") or 0) :: number) + 1)
 end
 
-local function groundHeight(origin, filter)
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Include
-	params.FilterDescendantsInstances = filter
+local function groundHeight(origin, params)
 	local hit = Workspace:Raycast(origin + Vector3.new(0, 80, 0), Vector3.new(0, -240, 0), params)
 	return hit and hit.Position.Y or nil
+end
+
+-- Puts a patrol car back at its kerb: solid again, officer out, lights off, free for the next chase.
+local function park(patrol)
+	patrol.model:PivotTo(patrol.cf * CFrame.new(0, 3.1, 0))
+	for _, solid in ipairs(patrol.solid) do
+		solid.CanCollide = true
+	end
+	if patrol.officer then
+		patrol.officer.Parent = patrol.model
+	end
+	patrol.flashUntil = 0
+	patrol.busy = false
 end
 
 -- One patrol car chases one player. Returns "caught", "escaped" or "gone".
@@ -188,6 +207,12 @@ local function chase(patrol, player)
 	if roads then
 		table.insert(filter, roads)
 	end
+	local params = RaycastParams.new() -- one set of parameters for the whole chase
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = filter
+	for _, solid in ipairs(patrol.solid) do
+		solid.CanCollide = false
+	end
 	local position = patrol.cf.Position
 	-- The car's own front is +X in its model, so its heading is the yaw of its +X axis
 	local heading = math.atan2(-patrol.cf.XVector.Z, patrol.cf.XVector.X)
@@ -196,7 +221,7 @@ local function chase(patrol, player)
 	local startedAt, closeFor = os.clock(), 0
 	local result = "gone"
 	while true do
-		local dt = game:GetService("RunService").Heartbeat:Wait()
+		local dt = RunService.Heartbeat:Wait()
 		local character = player.Parent and player.Character
 		local root = character and character:FindFirstChild("HumanoidRootPart")
 		if not root then
@@ -233,21 +258,14 @@ local function chase(patrol, player)
 			speed = math.min(speed, math.max(distance - CATCH_STUDS, 0) * 2 + 8)
 		end
 		position += Vector3.new(math.cos(heading), 0, -math.sin(heading)) * speed * dt
-		local y = groundHeight(position, filter)
+		local y = groundHeight(position, params)
 		if y then
 			position = Vector3.new(position.X, y, position.Z)
 		end
 		patrol.model:PivotTo(CFrame.new(position) * CFrame.Angles(0, heading, 0) * CFrame.new(0, 3.1, 0))
 	end
 	-- Back to the kerb after a pause
-	task.delay(6, function()
-		patrol.model:PivotTo(patrol.cf * CFrame.new(0, 3.1, 0))
-		if patrol.officer then
-			patrol.officer.Parent = patrol.model
-		end
-		patrol.flashUntil = 0
-		patrol.busy = false
-	end)
+	task.delay(6, park, patrol)
 	patrol.flashUntil = os.clock() + 6
 	return result
 end
@@ -365,8 +383,7 @@ function Militsiya.start()
 							record.lastOffence = os.clock()
 							if not ok then
 								warn("[Militsiya] chase failed: " .. tostring(outcome))
-								nearest.busy = false
-								nearest.flashUntil = 0
+								park(nearest)
 							elseif outcome ~= "gone" then
 								sentence(player, record, bike, outcome, reason)
 							end
