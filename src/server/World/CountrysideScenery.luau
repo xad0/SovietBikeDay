@@ -688,7 +688,7 @@ end
 
 local function homestead(folder, cf, variant)
 	local m = model(folder, "Homestead")
-	local home = if variant % 3 == 0 then HouseModels.brick(variant) elseif variant % 3 == 1 then HouseModels.cottage(variant) else HouseModels.timber(variant)
+	local home = HouseModels.any(variant)
 	home:PivotTo(cf * CFrame.new(0, 1, 4) * home:GetPivot())
 	home.Parent = m
 	-- Front fence with a gate gap, side shed, woodpile and apple tree
@@ -1162,7 +1162,7 @@ local function hamlets(folder)
 				if at and math.abs(at.Position.Y - base) < 7 then
 					built += 1
 					local m = model(folder, "HamletHouse")
-					local home = if (index + house) % 3 == 0 then HouseModels.timber(index + house) elseif (index + house) % 3 == 1 then HouseModels.cottage(index + house) else HouseModels.brick(index + house)
+					local home = HouseModels.any(index + house)
 					home:PivotTo(at * CFrame.new(0, 1, 2) * CFrame.Angles(0, ((index * 7 + house * 3) % 5 - 2) * 0.08, 0) * home:GetPivot())
 					home.Parent = m
 					-- Own fence line and a tree behind each house
@@ -1293,7 +1293,7 @@ local function neighbourhoods(folder)
 						built += 1
 						local at = CFrame.lookAt(slot.position, Vector3.new(centre.X, slot.position.Y, centre.Z))
 						local kind = (made + slot.index) % 3
-						local home = if kind == 0 then HouseModels.timber(made + slot.index) elseif kind == 1 then HouseModels.cottage(made + slot.index) else HouseModels.brick(made + slot.index)
+						local home = HouseModels.any(made + slot.index)
 						home:PivotTo(at * CFrame.new(0, 1, 2) * home:GetPivot())
 						home.Parent = m
 						for x = -22, 22, 2 do
