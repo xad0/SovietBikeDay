@@ -136,6 +136,9 @@ function WorldBootstrap.start(): CFrame
 		return vehicleSpawnCFrame
 	end
 	configureCountrysideLighting()
+	pcall(function()
+		require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Visuals"):WaitForChild("MaterialDetail")).createVariants()
+	end)
 	-- Weather and the day cycle are extras: a failure there must not stop the world from being built.
 	local cycleOk, cycleFailure = pcall(function()
 		require(script.Parent.DayCycle).start()

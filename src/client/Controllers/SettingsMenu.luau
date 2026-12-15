@@ -126,6 +126,21 @@ function SettingsMenu.start()
 		units.Text = if mph then "SPEED: MPH" else "SPEED: KM/H"
 	end)
 
+	local sharp = true
+	local textures = Theme.button({ Position = UDim2.fromOffset(250, 252), Size = UDim2.fromOffset(160, 20), Text = "TEXTURES: SHARP", TextSize = 11 }, window)
+	textures.Activated:Connect(function()
+		local ok, failure = pcall(function()
+			local ReplicatedStorage = game:GetService("ReplicatedStorage")
+			require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Visuals"):WaitForChild("MaterialDetail")).apply(not sharp)
+		end)
+		if ok then
+			sharp = not sharp
+			textures.Text = if sharp then "TEXTURES: SHARP" else "TEXTURES: DEFAULT"
+		else
+			warn("[Settings] Textures: " .. tostring(failure))
+		end
+	end)
+
 	Theme.text({
 		Position = UDim2.fromOffset(18, 274), Size = UDim2.fromOffset(200, 16), Text = "CONTROLS", TextSize = 11,
 		TextColor3 = Theme.muted, TextXAlignment = Enum.TextXAlignment.Left,

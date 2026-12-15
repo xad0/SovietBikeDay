@@ -89,6 +89,16 @@ startSafely("Sounds")
 startSafely("SettingsMenu")
 startSafely("WeatherFX")
 startSafely("Villagers")
+-- Sharper material textures (they can be switched off in the settings menu)
+task.spawn(function()
+	local ok, failure = pcall(function()
+		local detail = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Visuals"):WaitForChild("MaterialDetail")
+		require(detail).apply(true)
+	end)
+	if not ok then
+		warn("[Client] Sharper textures failed: " .. tostring(failure))
+	end
+end)
 
 local function handleAction(actionName: string, inputState: Enum.UserInputState): Enum.ContextActionResult
 	if not currentSeat or inputState ~= Enum.UserInputState.Begin then
