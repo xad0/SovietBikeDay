@@ -102,7 +102,12 @@ function Switches.attach(kit: VehicleDetails.Kit, model: Model, onFlip: (player:
 			tween(keyWeld, keyBase * CFrame.Angles(0, if model:GetAttribute("Ignition") == true then math.rad(-90) else 0, 0))
 		end,
 		FuelTap = function()
-			tween(tapWeld, tapBase * CFrame.Angles(0, if model:GetAttribute("FuelTap") == true then 0 else math.rad(90), 0))
+			local angle = if model:GetAttribute("FuelTap") ~= true then math.rad(90) elseif model:GetAttribute("FuelReserve") == true then math.rad(-40) else 0
+			tween(tapWeld, tapBase * CFrame.Angles(0, angle, 0))
+		end,
+		FuelReserve = function()
+			local angle = if model:GetAttribute("FuelTap") ~= true then math.rad(90) elseif model:GetAttribute("FuelReserve") == true then math.rad(-40) else 0
+			tween(tapWeld, tapBase * CFrame.Angles(0, angle, 0))
 		end,
 		Choke = function()
 			tween(chokeWeld, chokeBase * CFrame.new(if model:GetAttribute("Choke") == true then 0.1 else 0, 0, 0))

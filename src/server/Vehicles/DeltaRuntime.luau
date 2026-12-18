@@ -217,6 +217,7 @@ local function createVehicle(spec: VehicleRoster.VehicleSpec, spawnCFrame: CFram
 	-- Starting procedure: ignition on (I), fuel tap open (T), choke out when cold (C), neutral or clutch in, then F.
 	model:SetAttribute("Ignition", false)
 	model:SetAttribute("FuelTap", false)
+	model:SetAttribute("FuelReserve", false)
 	model:SetAttribute("Choke", false)
 	model:SetAttribute("OnLift", false)
 
@@ -1117,6 +1118,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 	local wheelAngle = 0
 	local roll = 0
 	local rollVelocity = 0
+	local rollStage = 0 -- first of the two lean filters
 	local automatic = false
 	local lastShiftAt = 0
 	local headlight = vehicle:FindFirstChild("Headlight", true) :: SpotLight
@@ -1169,6 +1171,10 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 	local commandedForward = Vector3.zAxis
 	local lastCrashAt = 0
 	local stallReason: string? = nil
+	-- Soviet fuel taps have a reserve position: the main outlet sits above the bottom of the tank, so when the
+	-- tank is nearly dry the engine starves until the lever is turned to reserve.
+	local reserveLitres = math.max(0.6, capacity * 0.12)
+	local starveLeft, starveWarned = 5, false
 	local fuelLeft = 8 -- seconds the engine runs on what is in the carburettor once the tap is shut
 	local richTime = 0
 	local richWarned = false
@@ -1236,6 +1242,10 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 			local on = vehicle:GetAttribute("FuelTap") ~= true
 			vehicle:SetAttribute("FuelTap", on)
 			notify(if on then "Fuel tap open." else "Fuel tap closed.")
+		elseif action == "reserve" then
+			local on = vehicle:GetAttribute("FuelReserve") ~= true
+			vehicle:SetAttribute("FuelReserve", on)
+			notify(if on then "Fuel tap lever on RESERVE." else "Fuel tap lever back on main.")
 		elseif action == "choke" then
 			local on = vehicle:GetAttribute("Choke") ~= true
 			vehicle:SetAttribute("Choke", on)
@@ -1273,7 +1283,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		local character = player.Character
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 		if not humanoid or seat.Occupant ~= humanoid then return end
-		if action == "ignition" or action == "fuel" or action == "choke" or action == "kick" then
+		if action == "ignition" or action == "fuel" or action == "reserve" or action == "choke" or action == "kick" then
 			flip(player, action)
 		elseif action == "engine" then
 			if drivetrain.isRunning() then
@@ -1496,6 +1506,8 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 				notify("Not started: you were in gear without the clutch. Pull the clutch (Shift) or select neutral.")
 			elseif vehicle:GetAttribute("FuelTap") ~= true then
 				notify("It turns over but nothing fires: the fuel tap is closed. Press T.")
+			elseif vehicle:GetAttribute("FuelReserve") ~= true and fuel <= reserveLitres then
+				notify("It turns over but nothing fires: only reserve fuel is left. Turn the tap to reserve (R).")
 			elseif lastTemperature < 45 and vehicle:GetAttribute("Choke") ~= true then
 				notify("Cold engine, it will not catch. Pull the choke (C) and try again.")
 			elseif lastTemperature >= 45 and vehicle:GetAttribute("Choke") == true then
@@ -1590,8 +1602,22 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 					stallReason = "Out of fuel: the fuel tap is closed. Press T, then F."
 					drivetrain.stop()
 				end
+			elseif vehicle:GetAttribute("FuelReserve") ~= true and fuel <= reserveLitres then
+				-- Main tank dry: it coughs for a few seconds, then dies
+				fuelLeft = 8
+				if not starveWarned then
+					starveWarned = true
+					notify("The engine is sputtering: the main tank is dry. Turn the tap to reserve (R)!")
+				end
+				starveLeft -= deltaTime
+				if starveLeft <= 0 then
+					stallReason = "Out of main fuel. Turn the tap to reserve (R), then kick it again."
+					drivetrain.stop()
+				end
 			else
 				fuelLeft = 8
+				starveLeft = 5
+				starveWarned = false
 			end
 			-- Choke left out on a warm engine: it runs rich and weak.
 			if choked and occupant then
@@ -1665,7 +1691,7 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 				end
 				if fuel < capacity * 0.12 and not fuelWarned and result.running then
 					fuelWarned = true
-					notify("Fuel is low. Find a petrol station or a farm fuel depot.")
+					notify("Fuel is low. Find a petrol station or a farm fuel depot. If it sputters, turn the tap to reserve (R).")
 				elseif fuel > capacity * 0.2 then
 					fuelWarned = false
 				end
@@ -1841,9 +1867,12 @@ local function driveVehicle(spec: VehicleRoster.VehicleSpec, vehicle: Model, con
 		-- The lean starts the moment the steering does (full speed from the first frame) and then eases smoothly
 		-- into place, so it never snaps at the end. This is a first-order approach: unlike a spring it has no slow
 		-- start, and unlike a plain follow it has no hard stop. Exact for any frame time.
-		local leanRate = 11
+		-- Two of these in a row: the lean still begins within a frame or two of the steering, but its speed builds up
+		-- smoothly instead of jumping to full at once, and it settles gently at the end.
+		local leanRate = 17
 		local previousRoll = roll
-		roll = targetRoll + (roll - targetRoll) * math.exp(-leanRate * deltaTime)
+		rollStage = targetRoll + (rollStage - targetRoll) * math.exp(-leanRate * deltaTime)
+		roll = rollStage + (roll - rollStage) * math.exp(-leanRate * deltaTime)
 		rollVelocity = (roll - previousRoll) / math.max(deltaTime, 1e-3)
 		-- Loose ground throws dust (mud when wet) behind the rear wheel; wet tarmac throws fine spray at speed.
 		local wetness = (Workspace:GetAttribute("Wetness") :: number?) or 0

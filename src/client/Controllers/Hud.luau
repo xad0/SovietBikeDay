@@ -184,7 +184,7 @@ function Hud.create()
 		TextSize = 11, TextColor3 = Theme.muted, TextXAlignment = Enum.TextXAlignment.Left,
 	}, keys)
 	local lines = {
-		{ "I", "Ignition on / off" }, { "T", "Fuel tap open / shut" }, { "C", "Choke (cold starts)" },
+		{ "I", "Ignition on / off" }, { "T", "Fuel tap open / shut" }, { "R", "Fuel tap: reserve / main" }, { "C", "Choke (cold starts)" },
 		{ "F", "Kickstart / stop engine" }, { "W  S", "Throttle / brake" }, { "A  D", "Steer" },
 		{ "Shift", "Clutch (hold)" }, { "E  Q", "Gear up / down (with clutch)" },
 		{ "G", "Automatic gears" }, { "X", "Wheelie (hold, with throttle)" }, { "B", "Kickstand" }, { "P", "Clean spark plug (engine off)" }, { "L", "Number plate off / on (stopped)" }, { "Space", "Get off" },
@@ -350,8 +350,9 @@ function Hud.create()
 		local choke = model:GetAttribute("Choke") == true
 		switchLamps[1].Text = if ignition then "IGN ON" else "IGN OFF"
 		switchLamps[1].BackgroundColor3 = if ignition then Theme.green else Theme.raised
-		switchLamps[2].Text = if fuelTap then "FUEL OPEN" else "FUEL SHUT"
-		switchLamps[2].BackgroundColor3 = if fuelTap then Theme.green else Theme.red
+		local reserveOn = model:GetAttribute("FuelReserve") == true
+		switchLamps[2].Text = if not fuelTap then "FUEL SHUT" elseif reserveOn then "FUEL RES" else "FUEL OPEN"
+		switchLamps[2].BackgroundColor3 = if not fuelTap then Theme.red elseif reserveOn then Theme.amber else Theme.green
 		switchLamps[3].Text = if choke then "CHOKE OUT" else "CHOKE IN"
 		switchLamps[3].BackgroundColor3 = if choke then Theme.amber else Theme.raised
 		if model:GetAttribute("EngineBraking") == true then
